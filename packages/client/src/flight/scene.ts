@@ -8,12 +8,11 @@
  * actively reconciled, and remote hulls, which are interpolated.
  */
 
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics, Sprite, type Renderer } from 'pixi.js';
 import {
   clamp,
   mountsOf,
   placeAll,
-  wrapAngle,
   type Blueprint,
   type ModuleDef,
   type Mount,
@@ -32,8 +31,8 @@ import {
   type BeamFrame,
 } from './beams.ts';
 import { mix, palette } from './palette.ts';
-import { planetTexture, starTexture } from './planet.ts';
-import { rockShape, rockWear, type RockShape } from './rock.ts';
+import { starTexture } from './planet.ts';
+import { rockShape, rockWear } from './rock.ts';
 import { hullBakery, type Bakery } from './hull/bakery.ts';
 import {
   freighterAllegiance,
@@ -45,6 +44,8 @@ import {
 } from './hull/hullArt.ts';
 import { createLitHull, type LitHull, type SceneLight } from './hull/litHull.ts';
 import type { HullBook } from './hulls.ts';
+import { bakeRock, type BakedRock } from './world/rockArt.ts';
+import { bakeWorld, worldLook, type BakedWorld } from './world/world.ts';
 
 export type { BeamFrame } from './beams.ts';
 
@@ -176,6 +177,9 @@ const BEAM_REFERENCE_DAMAGE = 40;
  */
 const BEAM_SEGMENTS = 12;
 
+/** Rocks baked in any one frame: a belt's worth arrives over a few. */
+const ROCK_BAKES_PER_FRAME = 3;
+
 /** How far the grid overlay's outlines sit inside each module, in world units. */
 const GRID_INSET = 0.5;
 /** The grid overlay's line, in screen pixels at any zoom. */
@@ -187,9 +191,11 @@ export class Scene {
 
   private readonly worldLayer = new Container();
   private readonly shipLayer = new Container();
+  /** A sprite to a rock, each baked once; and the marks drawn over them. */
+  private readonly rockLayer = new Container();
+  private readonly rockMarks = new Graphics();
+  private readonly rockNodes = new Map<string, { sprite: Sprite; baked: BakedRock }>();
   /** One Graphics for every round, canister and overlay: far fewer draw calls. */
-  private readonly rockLayer = new Graphics();
-  private readonly rockShapes = new Map<string, RockShape>();
   /** Where this frame's beams land, in world units, for the rocks under them. */
   private readonly beamHits: { x: number; y: number }[] = [];
   private readonly roundLayer = new Graphics();
@@ -201,6 +207,8 @@ export class Scene {
   private elapsedMs = 0;
 
   private readonly ships = new Map<string, ShipNode>();
+  /** The system's worlds, baked for this renderer and let go with the scene. */
+  private readonly worlds: BakedWorld[] = [];
   /** Baked hulls on this renderer, one per draught, shared by every hull flying it. */
   private readonly hullArt = new Map<string, HullArt>();
   private readonly bakery: Bakery;
@@ -224,6 +232,7 @@ export class Scene {
   private height = 1;
 
   constructor(
+    private readonly renderer: Renderer,
     private readonly system: SystemDef,
     private readonly blueprints: HullBook,
     private readonly modules: ReadonlyMap<string, ModuleDef>,
@@ -236,7 +245,7 @@ export class Scene {
     // the oven before the first one jumps in.
     this.bakery.prepare(blueprints.catalogueDraughts());
 
-    this.backdrop = createBackdrop(system.region, system.id);
+    this.backdrop = createBackdrop(renderer, system.region, system.id, reducedMotion);
     this.root.addChild(this.backdrop.view);
     this.root.addChild(this.worldLayer);
 
@@ -245,6 +254,7 @@ export class Scene {
     // additive — a rock is a thing in the way, not a thing giving off light.
     this.worldLayer.addChild(
       this.rockLayer,
+      this.rockMarks,
       this.shipLayer,
       this.roundLayer,
       this.beamLayer,
@@ -284,24 +294,25 @@ export class Scene {
       radius: this.system.star.radius * 1.5,
     });
 
+    // Each berth's world, drawn once: lit from the star, which is at the
+    // origin, at the size it will be seen at on this display.
+    const density = this.renderer.resolution || 1;
+    const plain = typeof document !== 'undefined' && document.documentElement.dataset.quality === 'plain';
     for (const port of this.system.ports) {
-      // Each port is lit from the star, which is at the origin.
-      const lightAngle = Math.atan2(-port.y, -port.x);
-      const sprite = new Sprite(
-        planetTexture({
-          seed: `${this.system.id}:${port.id}`,
-          diameterPx: port.radius * 2 * PX_PER_UNIT,
-          surface: port.surfaceColour,
-          accent: port.accentColour,
-          lightAngle,
-          lightTint: this.system.star.lightTint,
-          inhabited: true,
-        }),
+      const look = worldLook(`${this.system.id}:${port.id}`, port.world, port.surfaceColour, port.accentColour);
+      const baked = bakeWorld(
+        this.renderer,
+        look,
+        { angle: Math.atan2(-port.y, -port.x), lift: 0.5, colour: this.light.sun },
+        port.radius * PX_PER_UNIT * density * (plain ? 0.5 : 1),
       );
+      this.worlds.push(baked);
+      const sprite = new Sprite(baked.texture);
       sprite.anchor.set(0.5);
+      sprite.scale.set((port.radius * PX_PER_UNIT) / baked.radiusPx);
       sprite.position.set(port.x * PX_PER_UNIT, port.y * PX_PER_UNIT);
       this.worldLayer.addChild(sprite);
-      this.cullable.push({ node: sprite, x: port.x, y: port.y, radius: port.radius * 1.25 });
+      this.cullable.push({ node: sprite, x: port.x, y: port.y, radius: port.radius * look.extent });
     }
   }
 
@@ -421,78 +432,84 @@ export class Scene {
       this.width / 2 - x * PX_PER_UNIT * zoom + shakeX,
       this.height / 2 - y * PX_PER_UNIT * zoom + shakeY,
     );
-    this.backdrop.update(x * PX_PER_UNIT, y * PX_PER_UNIT, zoom, this.width, this.height);
+    this.backdrop.update(
+      x * PX_PER_UNIT,
+      y * PX_PER_UNIT,
+      zoom,
+      this.width,
+      this.height,
+      // The hull's own velocity, for the motes: what streaks past is the
+      // world, at the speed the captain is actually making.
+      (self?.vx ?? 0) * PX_PER_UNIT,
+      (self?.vy ?? 0) * PX_PER_UNIT,
+    );
   }
 
-  /** Rounds and canisters, all into one Graphics. */
   /**
    * The belt.
    *
-   * Rocks never move and never appear, so this would be a build-once layer
-   * if they did not wear: one is redrawn when a rig has been at it, and the
-   * cheapest way to keep that honest is to rebuild the lot each frame. A
-   * dozen lumpy polygons is less work than one ship.
-   *
-   * Each is lit from the star at the origin, like the berths are, and the
-   * bare ones read smaller and duller so a captain can see from across the
-   * belt which somebody has already worked.
+   * A rock neither moves nor turns and its star never does either, so each
+   * is baked once into a lit texture the first time it is seen and drawn as a
+   * sprite from then on. Wear is not in the bake: a worked rock is the same
+   * texture drawn smaller and duller, so a captain can see from across the
+   * belt which somebody has already been at.
    */
   private drawRocks(rocks: readonly RockFrame[]): void {
-    /** A grey at a given brightness, which is all a rock is. */
-    const shade = (colour: number, level: number): number =>
-      mix(0x000000, colour, clamp(level, 0, 1));
-
-    const g = this.rockLayer;
+    const g = this.rockMarks;
     g.clear();
-    if (rocks.length === 0) return;
+    if (rocks.length === 0 && this.rockNodes.size === 0) return;
 
     const p = palette();
+    const density = this.renderer.resolution || 1;
+    // A bake is a pass through a costly shader. A belt is met from far off,
+    // so its rocks are baked a few a frame rather than all in the first one.
+    let bakes = ROCK_BAKES_PER_FRAME;
 
     for (const rock of rocks) {
-      const shape = this.rockShapeFor(rock);
-      const wear = rockWear(rock.left, rock.whole);
-      const x = rock.x * PX_PER_UNIT;
-      const y = rock.y * PX_PER_UNIT;
-      const step = (Math.PI * 2) / shape.radii.length;
-
-      // The body, as the lumpy outline the seed gives it.
-      shape.radii.forEach((radius, index) => {
-        const bearing = index * step;
-        const px = x + Math.cos(bearing) * radius * wear.scale * PX_PER_UNIT;
-        const py = y + Math.sin(bearing) * radius * wear.scale * PX_PER_UNIT;
-        if (index === 0) g.moveTo(px, py);
-        else g.lineTo(px, py);
-      });
-      g.closePath().fill({ color: shade(p.hull, 0.27 * wear.tint), alpha: 1 });
-
-      // The lit edge: an arc on the side facing the star, which is what
-      // makes a flat polygon read as a thing with a far side.
-      const lit = shape.radii.length;
-      for (let index = 0; index < lit; index += 1) {
-        const bearing = index * step;
-        const toStar = Math.abs(wrapAngle(bearing - shape.lightAngle));
-        if (toStar > Math.PI / 2) continue;
-
-        const next = (index + 1) % lit;
-        const r0 = shape.radii[index]! * wear.scale * PX_PER_UNIT;
-        const r1 = shape.radii[next]! * wear.scale * PX_PER_UNIT;
-        g.moveTo(x + Math.cos(bearing) * r0, y + Math.sin(bearing) * r0)
-          .lineTo(x + Math.cos(bearing + step) * r1, y + Math.sin(bearing + step) * r1)
-          .stroke({
-            width: 2,
-            color: shade(p.hull, 0.8 * wear.tint),
-            // Brightest where it faces the star, falling off to the terminator.
-            alpha: 0.85 * Math.cos(toStar),
-          });
+      let node = this.rockNodes.get(rock.id);
+      if (!node) {
+        if (bakes <= 0) continue;
+        bakes -= 1;
+        const baked = bakeRock(
+          this.renderer,
+          rockShape(rock.seed, rock.radius, rock.x, rock.y),
+          rock.seed,
+          rock.radius,
+          this.system.belt?.commodity ?? '',
+          this.light.sun,
+          PX_PER_UNIT * density,
+        );
+        const sprite = new Sprite(baked.texture);
+        sprite.anchor.set(0.5);
+        sprite.position.set(rock.x * PX_PER_UNIT, rock.y * PX_PER_UNIT);
+        this.rockLayer.addChild(sprite);
+        node = { sprite, baked };
+        this.rockNodes.set(rock.id, node);
       }
+
+      // A worked rock is the same rock, smaller and duller.
+      const wear = rockWear(rock.left, rock.whole);
+      node.sprite.scale.set((PX_PER_UNIT / node.baked.pxPerUnit) * wear.scale);
+      const level = Math.round(255 * clamp(wear.tint, 0, 1));
+      node.sprite.tint = (level << 16) | (level << 8) | level;
 
       // A rig at work throws the cut face into relief.
       if (this.cutting(rock)) {
-        g.circle(x, y, rock.radius * wear.scale * PX_PER_UNIT * 1.12).stroke({
+        g.circle(rock.x * PX_PER_UNIT, rock.y * PX_PER_UNIT, rock.radius * wear.scale * PX_PER_UNIT * 1.12).stroke({
           width: 1,
           color: p.amberDim,
           alpha: 0.5,
         });
+      }
+    }
+
+    if (this.rockNodes.size > rocks.length) {
+      const present = new Set(rocks.map((rock) => rock.id));
+      for (const [id, node] of this.rockNodes) {
+        if (present.has(id)) continue;
+        node.sprite.destroy();
+        node.baked.destroy();
+        this.rockNodes.delete(id);
       }
     }
   }
@@ -505,15 +522,7 @@ export class Scene {
     return false;
   }
 
-  /** A rock's outline, worked out once and kept: rocks do not change shape. */
-  private rockShapeFor(rock: RockFrame): RockShape {
-    const cached = this.rockShapes.get(rock.id);
-    if (cached) return cached;
-    const shape = rockShape(rock.seed, rock.radius, rock.x, rock.y);
-    this.rockShapes.set(rock.id, shape);
-    return shape;
-  }
-
+  /** Rounds and canisters, all into one Graphics. */
   private drawRounds(
     rounds: readonly ProjectileFrame[],
     canisters: readonly CanisterFrame[],
@@ -948,6 +957,10 @@ export class Scene {
     this.ships.clear();
     for (const art of this.hullArt.values()) art.material.destroy();
     this.hullArt.clear();
+    for (const world of this.worlds) world.destroy();
+    this.worlds.length = 0;
+    for (const node of this.rockNodes.values()) node.baked.destroy();
+    this.rockNodes.clear();
     this.beamNodes.clear();
     this.mountBooks.clear();
     this.poses.clear();

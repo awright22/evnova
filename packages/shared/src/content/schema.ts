@@ -704,6 +704,17 @@ export const CompanyRegister = z.object({
   companies: z.array(CompanyDef).min(1),
 });
 
+/** What kind of body a berth is drawn as. */
+export const WorldKind = z.enum(['terra', 'arid', 'ice', 'gas', 'moon']);
+export type WorldKind = z.infer<typeof WorldKind>;
+
+export const WorldDef = z.object({
+  kind: WorldKind,
+  lights: z.number().min(0).max(1),
+  ring: z.boolean().optional(),
+});
+export type WorldDef = z.infer<typeof WorldDef>;
+
 export const PortDef = z
   .object({
     id: z.string().min(1),
@@ -734,6 +745,16 @@ export const PortDef = z
     seat: z.boolean().optional(),
     surfaceColour: HexColour,
     accentColour: HexColour,
+    /**
+     * The body the berth stands on or over, which is only how it is drawn.
+     *
+     * Spec section 4: procedural planets with atmosphere and night-side
+     * lights. The kind picks the surface, `lights` says how much of the night
+     * side is lit by people (0 for nobody, 1 for a company's seat), and a
+     * `ring` is an orbital habitat round it — the ring a description means
+     * when it says somebody is buried on one.
+     */
+    world: WorldDef,
     description: z.string().min(1),
   })
   .refine((port) => port.services.includes('yard') === (port.yardStock !== undefined), {

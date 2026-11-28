@@ -52,3 +52,16 @@
 .hull-sheet__failure {
   color: var(--danger);
 }
+
+/* The world sheet: the same working page, laid out as a wrapping grid. */
+.world-sheet__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.world-sheet__cell {
+  display: grid;
+  gap: var(--space-0-5);
+  margin: 0;
+}

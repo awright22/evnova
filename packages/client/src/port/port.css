@@ -23,6 +23,13 @@
   width: 100%;
   height: 100%;
   display: block;
+  /* The world is drawn off the page and arrives after the screen does. */
+  opacity: 0;
+  transition: opacity var(--motion-slow) var(--ease-standard);
+}
+
+.port__vista--shown {
+  opacity: 1;
 }
 
 .port__terminal {

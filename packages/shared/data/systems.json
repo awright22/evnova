@@ -40,6 +40,11 @@
           ],
           "surfaceColour": "#8FA2B8",
           "accentColour": "#5E86B8",
+          "world": {
+            "kind": "gas",
+            "lights": 0.9,
+            "ring": true
+          },
           "description": "A ring of counting floors built around the original beacon. Every quote in the Reach is struck here first and arrives everywhere else late.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -70,6 +75,10 @@
           ],
           "surfaceColour": "#A4A79E",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "terra",
+            "lights": 0.9
+          },
           "description": "Insures every hull that matters and most that do not. The Hall is listed on its own exchange, which nobody there finds remarkable.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -120,6 +129,11 @@
           ],
           "surfaceColour": "#C8C1AC",
           "accentColour": "#E9E2D0",
+          "world": {
+            "kind": "terra",
+            "lights": 1.0,
+            "ring": true
+          },
           "description": "The House's seat, and the only address in the Reach where a debt can be settled in person. The inner berths are reserved; everyone else waits.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -153,6 +167,10 @@
           ],
           "surfaceColour": "#9A9387",
           "accentColour": "#B8B2A0",
+          "world": {
+            "kind": "moon",
+            "lights": 0.6
+          },
           "description": "Began as a holding orbit for ships waiting on Hallam's inspectors and became a town when the queue never cleared. Everything here is priced by the hour.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -201,6 +219,10 @@
           ],
           "surfaceColour": "#A6AFB8",
           "accentColour": "#5E86B8",
+          "world": {
+            "kind": "ice",
+            "lights": 0.5
+          },
           "description": "A transfer yard where Kessler freight changes hulls on its way inward. The Factor's board is always full and never pays well.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -249,6 +271,10 @@
           ],
           "surfaceColour": "#B2B6BC",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "terra",
+            "lights": 0.85
+          },
           "description": "Rules on captures, posts offenders and collects fines. The waiting hall has benches for two hundred and seats nobody comfortably."
         },
         {
@@ -264,6 +290,10 @@
           ],
           "surfaceColour": "#8E9298",
           "accentColour": "#A4A79E",
+          "world": {
+            "kind": "moon",
+            "lights": 0.4
+          },
           "description": "A weighing station the Court uses to settle disputed manifests. Half the traffic is here under protest.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -312,6 +342,10 @@
           ],
           "surfaceColour": "#9FA98C",
           "accentColour": "#C8C1AC",
+          "world": {
+            "kind": "terra",
+            "lights": 0.6
+          },
           "description": "Grain, Provisions and the lending house that finances both. A voyage out of Bottomry is usually somebody else's capital.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -337,6 +371,11 @@
           ],
           "surfaceColour": "#8A9490",
           "accentColour": "#A4A79E",
+          "world": {
+            "kind": "gas",
+            "lights": 0.5,
+            "ring": true
+          },
           "description": "A survivors' fund that outlived its members and became a port. The last three subscribers own the whole ring between them.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -390,6 +429,10 @@
           ],
           "surfaceColour": "#A8AFB6",
           "accentColour": "#5E86B8",
+          "world": {
+            "kind": "terra",
+            "lights": 0.7
+          },
           "description": "An exchange house that grew a shipyard because the traffic stopped here anyway. The spread on Leaf is set at Agio and argued about everywhere else.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -422,6 +465,10 @@
           ],
           "surfaceColour": "#9C9A93",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "moon",
+            "lights": 0.25
+          },
           "description": "Quarantine berths for hulls arriving out of the Concessions. Most clear in a day. The ones that do not are not discussed.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -470,6 +517,10 @@
           ],
           "surfaceColour": "#7E8A96",
           "accentColour": "#3A6FD8",
+          "world": {
+            "kind": "moon",
+            "lights": 0.3
+          },
           "description": "A refuelling stop clamped to an asteroid, named for what the tanks are short by the time they arrive. The Thirty runs it at a loss and says so in every report.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -529,6 +580,11 @@
           ],
           "surfaceColour": "#6F86A8",
           "accentColour": "#3A6FD8",
+          "world": {
+            "kind": "terra",
+            "lights": 1.0,
+            "ring": true
+          },
           "description": "The Thirty's seat. The board meets behind a door that has never been photographed, and the count is posted on the outer hull within the hour.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -562,6 +618,10 @@
           ],
           "surfaceColour": "#7C8692",
           "accentColour": "#5E86B8",
+          "world": {
+            "kind": "arid",
+            "lights": 0.5
+          },
           "description": "A bullion yard that settles the Thirty's accounts in metal when a counterparty will not take paper. It is a short list and it is getting longer.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -612,6 +672,10 @@
           ],
           "surfaceColour": "#8B8276",
           "accentColour": "#3A6FD8",
+          "world": {
+            "kind": "arid",
+            "lights": 0.45
+          },
           "description": "Loads Ore into anything that will carry it and takes Provisions back in part payment. The dust gets into the berths and never leaves.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -638,6 +702,10 @@
           ],
           "surfaceColour": "#8A8C86",
           "accentColour": "#A4A79E",
+          "world": {
+            "kind": "moon",
+            "lights": 0.35
+          },
           "description": "Packing, bracing and the cheapest repair berths in the Concessions. What they lack in equipment they make up in willingness.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -694,6 +762,10 @@
           ],
           "surfaceColour": "#79838F",
           "accentColour": "#3A6FD8",
+          "world": {
+            "kind": "arid",
+            "lights": 0.7
+          },
           "description": "Hulls come here to be opened up and have their plating replaced. The Thirty's heavy yards work to a standard nobody else in the Concessions matches.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -725,6 +797,10 @@
           ],
           "surfaceColour": "#8E959C",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "ice",
+            "lights": 0.45
+          },
           "description": "A bonded warehouse that will hold anything for anyone and ask about the paperwork afterwards. Officially neutral. Practically useful.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -773,6 +849,10 @@
           ],
           "surfaceColour": "#95948A",
           "accentColour": "#E9E2D0",
+          "world": {
+            "kind": "arid",
+            "lights": 0.4
+          },
           "description": "Built long and thin along a ridge for a manufacturing process nobody uses any more. Kessler keeps it open because the berths are cheap and the crews are good.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -799,6 +879,10 @@
           ],
           "surfaceColour": "#8C8F94",
           "accentColour": "#A4A79E",
+          "world": {
+            "kind": "moon",
+            "lights": 0.4
+          },
           "description": "Refunds the duty on goods that pass through without stopping, which is most of them. The town is funded entirely by the ones that do.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -851,6 +935,10 @@
           ],
           "surfaceColour": "#74808E",
           "accentColour": "#3A6FD8",
+          "world": {
+            "kind": "gas",
+            "lights": 0.5
+          },
           "description": "A staging yard for everything heading into the Marque. The Factor's board here pays more than anywhere inward and the reasons are not always printed.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -883,6 +971,10 @@
           ],
           "surfaceColour": "#898D8F",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "moon",
+            "lights": 0.35
+          },
           "description": "A salvage market that buys without provenance and sells without warranty. The Court knows about it and has never been able to make the charge stick.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -933,6 +1025,10 @@
           ],
           "surfaceColour": "#8692A0",
           "accentColour": "#5E86B8",
+          "world": {
+            "kind": "ice",
+            "lights": 0.4
+          },
           "description": "Lends against cargo rather than hulls, which suits captains whose hulls are not strictly theirs. The rates reflect it.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -989,6 +1085,10 @@
           ],
           "surfaceColour": "#8B8E8C",
           "accentColour": "#C3CCD6",
+          "world": {
+            "kind": "arid",
+            "lights": 0.35
+          },
           "description": "Where a general average is declared and the loss shared out among everyone whose cargo was aboard. Nobody arrives at Average in a good mood.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1013,6 +1113,10 @@
           ],
           "surfaceColour": "#9A978D",
           "accentColour": "#E9E2D0",
+          "world": {
+            "kind": "terra",
+            "lights": 0.5
+          },
           "description": "Deep berths and patient loaders. Kessler sends anything fragile here and pays the extra day without complaining.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1067,6 +1171,10 @@
           ],
           "surfaceColour": "#3F6E68",
           "accentColour": "#2FA596",
+          "world": {
+            "kind": "terra",
+            "lights": 0.9
+          },
           "description": "Reprisal's seat, where a letter of marque is bought and a capture is condemned. The prize hall keeps a running board of what each crew is owed.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1102,6 +1210,10 @@
           ],
           "surfaceColour": "#4A6A66",
           "accentColour": "#2FA596",
+          "world": {
+            "kind": "arid",
+            "lights": 0.5
+          },
           "description": "Breaks up what Barratry condemns and sells it back by the tonne. A good place to buy plating and a poor place to ask where it came from.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1157,6 +1269,11 @@
           ],
           "surfaceColour": "#5C6460",
           "accentColour": "#2FA596",
+          "world": {
+            "kind": "moon",
+            "lights": 0.5,
+            "ring": true
+          },
           "description": "Everything on this ring is security against something. Reprisal holds most of the paper and the rest is held by people who do not file.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1214,6 +1331,10 @@
           ],
           "surfaceColour": "#6B6A64",
           "accentColour": "#C98B5E",
+          "world": {
+            "kind": "arid",
+            "lights": 0.3
+          },
           "description": "Holds payment for both sides of a deal neither trusts. The fee is high and the alternative is worse.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1263,6 +1384,10 @@
           ],
           "surfaceColour": "#4A525E",
           "accentColour": "#3C4044",
+          "world": {
+            "kind": "moon",
+            "lights": 0.3
+          },
           "description": "No registry, no inspectors, and a market that will buy anything that fits through the door. The berths are free and the departure tax is whatever they decide.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1322,6 +1447,10 @@
           ],
           "surfaceColour": "#6E6150",
           "accentColour": "#C98B5E",
+          "world": {
+            "kind": "terra",
+            "lights": 0.25
+          },
           "description": "Grows Leaf and files nothing about it. The name was somebody's idea of a joke and has outlasted them.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1348,6 +1477,10 @@
           ],
           "surfaceColour": "#565B52",
           "accentColour": "#4A525E",
+          "world": {
+            "kind": "moon",
+            "lights": 0.2
+          },
           "description": "An allowance for waste in transit, and a town that lives on it. What arrives here was short on somebody else's manifest.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",
@@ -1404,6 +1537,10 @@
           ],
           "surfaceColour": "#5E6358",
           "accentColour": "#2FA596",
+          "world": {
+            "kind": "ice",
+            "lights": 0.3
+          },
           "description": "Reprisal charges for the privilege of going no further. The levy funds the beacon, which is the only thing out here that still works.",
           "trade": {
             "$comment": "Units an hour. Target stock and capacity follow from these.",

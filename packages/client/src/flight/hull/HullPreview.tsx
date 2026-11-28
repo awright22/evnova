@@ -3,32 +3,20 @@
  *
  * The Yard shows a captain what their colours will look like on the draught
  * in front of them, and the only honest picture of that is the flight view's
- * own: the same bake, the same lit material, the same paint rule. One
- * offscreen renderer serves every preview on the page; each draw is
- * extracted into the preview's own canvas, so nothing here holds a WebGL
- * context per component.
+ * own: the same bake, the same lit material, the same paint rule. The page's
+ * one offscreen renderer draws it and the result is extracted into the
+ * preview's own canvas, so nothing here holds a WebGL context per component.
  */
 
 import { useEffect, useRef } from 'react';
-import { autoDetectRenderer, Container, Rectangle, type Renderer } from 'pixi.js';
+import { Container, Rectangle } from 'pixi.js';
 import { content, type Blueprint } from '@marque/shared';
 
+import { offscreenRenderer } from '../offscreen.ts';
 import { palette } from '../palette.ts';
 import { bakeKey, hullBakery } from './bakery.ts';
 import { hullArtOf, lookOf, sceneLight, type Allegiance, type HullArt } from './hullArt.ts';
 import { createLitHull } from './litHull.ts';
-
-let rendering: Promise<Renderer> | undefined;
-function previewRenderer(): Promise<Renderer> {
-  rendering ??= autoDetectRenderer({
-    preference: 'webgl',
-    antialias: false,
-    backgroundAlpha: 0,
-    width: 16,
-    height: 16,
-  });
-  return rendering;
-}
 
 /** Materials kept on the preview renderer, most recently drawn last. */
 const KEEP = 6;
@@ -84,7 +72,7 @@ export function HullPreview({
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const draw = async (): Promise<void> => {
-      const renderer = await previewRenderer();
+      const renderer = await offscreenRenderer();
       if (cancelled) return;
       const art = artFor(blueprint);
       if (!art) {

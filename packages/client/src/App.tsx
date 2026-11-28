@@ -50,6 +50,7 @@ import {
 } from './shell/settings.ts';
 import { RangeBanner } from './flight/RangeBanner.tsx';
 import { HullSheet } from './flight/HullSheet.tsx';
+import { WorldSheet } from './flight/WorldSheet.tsx';
 import { BUILD_VERSION, SERVER_URL } from './net/connection.ts';
 import './styles/boot.css';
 
@@ -68,6 +69,11 @@ export function App(): React.JSX.Element {
   // reads only the bundled content and never touches the server.
   const hullSheet = useMemo(
     () => new URLSearchParams(window.location.search).get('hulls') === 'sheet',
+    [],
+  );
+  // And the world sheet does the same for berths' planets.
+  const worldSheet = useMemo(
+    () => new URLSearchParams(window.location.search).get('worlds') === 'sheet',
     [],
   );
 
@@ -99,6 +105,7 @@ export function App(): React.JSX.Element {
   });
 
   if (hullSheet) return <HullSheet />;
+  if (worldSheet) return <WorldSheet />;
 
   if (admin) {
     // The server's HTTP origin, not the socket's: the admin page is three
