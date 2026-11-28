@@ -1,5 +1,5 @@
 {
-  "$comment": "The Factor's board and the three chains of spec section 19. Templates are procedural: the engine picks the berths, the goods and the figures inside the ranges here, and fills {units}, {commodity}, {toPort}, {toSystem}, {fromPort}, {pay}, {hours} and {target} in the text. Charter says who posts a template, and requiresStanding keeps the better-paid work for captains a company already deals with; a template with no charter may be offered at any berth with a Factor. Pay is basePay plus perJump and perUnit, scaled so that a hold carried on commission is worth a little more than the same hold traded, because the hold is not the captain's to sell. The chains are hand-written, name their places directly, and each ends in the two-way choice the spec fixes. Endings carry only the standing they move with their own charter: `shiftStanding` moves the other two by the rival share on its own, and a second explicit figure would double-count it and break the zero-sum property the three charters are built on.",
+  "$comment": "The Factor's board and the three chains of spec section 19. Templates are procedural: the engine picks the berths, the goods and the figures inside the ranges here, and fills {units}, {commodity}, {toPort}, {toSystem}, {fromPort}, {pay}, {hours} and {target} in the text. Charter says who posts a template, and requiresStanding keeps the better-paid work for captains a company already deals with; a template with no charter may be offered at any berth with a Factor. Pay is basePay plus perJump and perUnit, scaled so that a hold carried on commission is worth a little more than the same hold traded, because the hold is not the captain's to sell. The chains are hand-written, name their places directly, and each ends in the two-way choice the spec fixes. Endings carry only the standing they move with their own charter: `shiftStanding` moves the other two by the rival share on its own, and a second explicit figure would double-count it and break the zero-sum property the three charters are built on. A delivery or a smuggling run is carriage: the consignment is put aboard when the commission is taken, against a bond (tuning.commissions.bondRate), and the fee is basePay + perJump * lanes + perUnit * units, so perUnit is what a unit of hold earns for the trip and has to stand comparison with what the same hold would make trading. maxJumps is the furthest a template will send anybody; a bounty is posted only for a system the Unlettered hunt.",
   "templates": [
     {
       "id": "delivery-house-staple",
@@ -12,7 +12,7 @@
       "onFailed": "{toPort} closed the manifest without you. Late delivery has been noted.",
       "basePay": 240,
       "perJump": 90,
-      "perUnit": 9,
+      "perUnit": 28,
       "hours": 10,
       "units": [
         8,
@@ -24,7 +24,8 @@
         "grain",
         "provisions"
       ],
-      "standing": 25
+      "standing": 25,
+      "maxJumps": 2
     },
     {
       "id": "delivery-concession-run",
@@ -36,7 +37,7 @@
       "onFailed": "The consignment was wanted {hours} hours ago. {toPort} has bought elsewhere and the fee is not payable.",
       "basePay": 500,
       "perJump": 160,
-      "perUnit": 14,
+      "perUnit": 36,
       "hours": 18,
       "units": [
         10,
@@ -48,7 +49,8 @@
         "provisions",
         "machinery"
       ],
-      "standing": 40
+      "standing": 40,
+      "maxJumps": 3
     },
     {
       "id": "delivery-thirty-priority",
@@ -61,7 +63,7 @@
       "onFailed": "The yards stood idle for the full {hours} hours. The cost of that is now on a sheet with your name at the top of it.",
       "basePay": 1100,
       "perJump": 220,
-      "perUnit": 26,
+      "perUnit": 48,
       "hours": 9,
       "units": [
         20,
@@ -73,7 +75,8 @@
         "circuitry",
         "ore"
       ],
-      "standing": 65
+      "standing": 65,
+      "maxJumps": 3
     },
     {
       "id": "delivery-marque-long",
@@ -86,7 +89,7 @@
       "onFailed": "{toPort} is still waiting. Prize & Salvage has written the load off and will remember who was carrying it.",
       "basePay": 900,
       "perJump": 300,
-      "perUnit": 20,
+      "perUnit": 44,
       "hours": 30,
       "units": [
         15,
@@ -110,7 +113,7 @@
       "onFailed": "The goods never reached {toPort}. The Hall has opened a second file, which is one more than it likes to open about a captain.",
       "basePay": 420,
       "perJump": 130,
-      "perUnit": 16,
+      "perUnit": 30,
       "hours": 0,
       "units": [
         8,
@@ -123,7 +126,8 @@
         "provisions",
         "machinery"
       ],
-      "standing": 30
+      "standing": 30,
+      "maxJumps": 3
     },
     {
       "id": "passengers-assessors",
@@ -141,7 +145,8 @@
         4,
         10
       ],
-      "standing": 35
+      "standing": 35,
+      "maxJumps": 3
     },
     {
       "id": "passengers-kessler-repatriation",
@@ -160,7 +165,8 @@
         6,
         14
       ],
-      "standing": 45
+      "standing": 45,
+      "maxJumps": 3
     },
     {
       "id": "passengers-thirty-proxies",
@@ -179,7 +185,8 @@
         3,
         8
       ],
-      "standing": 80
+      "standing": 80,
+      "maxJumps": 3
     },
     {
       "id": "passengers-marque-hands",
@@ -205,12 +212,13 @@
       "kind": "bounty",
       "requiresStanding": 0,
       "title": "Posted: {target}",
-      "brief": "The Prize Court has posted {target}, who has not come in to pay the composition and is not expected to. {pay} marks on confirmation of the write-off. The Court does not care how.",
+      "brief": "The Prize Court has posted {target}, who has not come in to pay the composition and is not expected to. {pay} marks on confirmation of the write-off. The Court does not care how. Last reported in {toSystem}.",
       "onDone": "{target} has been written off and the posting is discharged. {pay} marks.",
       "onFailed": "{target} is still flying and the posting is still open.",
       "basePay": 3200,
       "hours": 0,
-      "standing": 45
+      "standing": 45,
+      "maxJumps": 3
     },
     {
       "id": "bounty-kessler-convoy",
@@ -218,12 +226,13 @@
       "charter": "kessler",
       "requiresStanding": 150,
       "title": "{target}, for three convoys",
-      "brief": "Kessler Carriage has lost three convoys on this lane, and the underwriters have begun asking the sort of question that ends in a higher premium. {target} is the reason. {pay} marks. The House would do this itself, but the House does not fire first.",
+      "brief": "Kessler Carriage has lost three convoys on this lane, and the underwriters have begun asking the sort of question that ends in a higher premium. {target} is the reason. {pay} marks. The House would do this itself, but the House does not fire first. Last reported in {toSystem}.",
       "onDone": "{target} is written off. The premium will come down and nobody at Countinghouse will say your name out loud. {pay} marks.",
       "onFailed": "{target} is still on the lane and the premium has gone up again.",
       "basePay": 6500,
       "hours": 48,
-      "standing": 90
+      "standing": 90,
+      "maxJumps": 4
     },
     {
       "id": "bounty-thirty-diggings",
@@ -231,12 +240,13 @@
       "charter": "thirty",
       "requiresStanding": 150,
       "title": "{target}, against the diggings",
-      "brief": "{target} has taken four loads off the diggings this quarter, and the tonnage is a line in the accounts that the board has begun reading aloud. {pay} marks on the write-off. The figure was voted.",
+      "brief": "{target} has taken four loads off the diggings this quarter, and the tonnage is a line in the accounts that the board has begun reading aloud. {pay} marks on the write-off. The figure was voted. Last reported in {toSystem}.",
       "onDone": "{target} is written off. The tonnage line closes at the quarter and somebody at Quorum will take credit for the vote. {pay} marks.",
       "onFailed": "{target} is still working the lane and the line is still being read aloud.",
       "basePay": 5800,
       "hours": 36,
-      "standing": 85
+      "standing": 85,
+      "maxJumps": 4
     },
     {
       "id": "bounty-reprisal-unlicensed",
@@ -244,12 +254,13 @@
       "charter": "reprisal",
       "requiresStanding": 120,
       "title": "{target} holds no letter",
-      "brief": "{target} is taking prizes without a letter, which is not competition but theft, and it makes the rest of the trade look bad. {pay} marks on the write-off. The paperwork is the whole of the offence.",
+      "brief": "{target} is taking prizes without a letter, which is not competition but theft, and it makes the rest of the trade look bad. {pay} marks on the write-off. The paperwork is the whole of the offence. Last reported in {toSystem}.",
       "onDone": "{target} will not be filing anything further. {pay} marks, and the prize hall at Barratry has noted the service.",
       "onFailed": "{target} is still taking cargo that other people have paid for the right to take.",
       "basePay": 5200,
       "hours": 0,
-      "standing": 85
+      "standing": 85,
+      "maxJumps": 4
     },
     {
       "id": "escort-kessler-freighter",
@@ -263,7 +274,8 @@
       "basePay": 1300,
       "perJump": 240,
       "hours": 12,
-      "standing": 55
+      "standing": 55,
+      "maxJumps": 2
     },
     {
       "id": "escort-thirty-loaded",
@@ -277,7 +289,8 @@
       "basePay": 2100,
       "perJump": 280,
       "hours": 10,
-      "standing": 70
+      "standing": 70,
+      "maxJumps": 3
     },
     {
       "id": "escort-reprisal-prize",
@@ -291,7 +304,8 @@
       "basePay": 2600,
       "perJump": 320,
       "hours": 14,
-      "standing": 80
+      "standing": 80,
+      "maxJumps": 3
     },
     {
       "id": "smuggling-leaf-reprisal",
@@ -313,7 +327,8 @@
       "commodities": [
         "leaf"
       ],
-      "standing": 110
+      "standing": 110,
+      "maxJumps": 4
     },
     {
       "id": "smuggling-ordnance-kessler",
@@ -335,7 +350,8 @@
       "commodities": [
         "ordnance"
       ],
-      "standing": 100
+      "standing": 100,
+      "maxJumps": 4
     },
     {
       "id": "smuggling-alloy-bonded",
@@ -356,7 +372,8 @@
       "commodities": [
         "alloy"
       ],
-      "standing": 40
+      "standing": 40,
+      "maxJumps": 3
     }
   ],
   "chains": [

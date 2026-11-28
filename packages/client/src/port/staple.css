@@ -125,6 +125,17 @@
   color: var(--text-primary);
 }
 
+/* Whose monopoly a good is. Quiet when the captain is licensed, a caution when not. */
+.staple__monopoly {
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.staple__monopoly--unlicensed {
+  color: var(--caution);
+}
+
 /** Figures read down the column, so they are tabular and right-aligned. */
 .staple__num {
   text-align: right;

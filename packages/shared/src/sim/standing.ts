@@ -27,6 +27,13 @@ export type Charter = (typeof CHARTERS)[number];
 
 export type Standings = Record<Charter, number>;
 
+/** What each charter is called in the middle of a sentence. */
+export const CHARTER_NAMES: Record<Charter, string> = {
+  kessler: 'Kessler & Daughters',
+  thirty: 'the Thirty',
+  reprisal: 'the Reprisal Company',
+};
+
 export function openingStandings(tuning: Tuning): Standings {
   return {
     kessler: tuning.standing.opening,

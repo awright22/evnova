@@ -34,6 +34,7 @@ import {
 import { RAIDER_NAMES } from '../rooms/npc.ts';
 import { schema, type Store } from '../db/index.ts';
 import type { Ledger } from './Ledger.ts';
+import type { Market } from './Market.ts';
 import type { Pilot } from './PilotStore.ts';
 import type { Convoys } from './Convoys.ts';
 import type { Standings } from './Standings.ts';
@@ -45,7 +46,8 @@ export type CommissionRefusal =
   | 'too-many-commissions'
   | 'standing-too-low'
   | 'not-in-a-convoy'
-  | 'hold-full';
+  | 'hold-full'
+  | 'cannot-afford-bond';
 
 export class CommissionRefused extends Error {
   constructor(readonly reason: CommissionRefusal) {
@@ -121,6 +123,14 @@ export class Commissions {
    * of, and asks who is in it only when somebody tries to discharge it.
    */
   convoys: Convoys | undefined;
+
+  /**
+   * The Staple's books, once the world has them: a consignment is put into a
+   * captain's hold through the same service that keeps every other unit of
+   * cargo. Set after construction, as the Exchange is on the market; a test
+   * that leaves it unset takes commissions that load nothing.
+   */
+  market: Market | undefined;
 
   constructor(
     private readonly store: Store,
@@ -276,7 +286,7 @@ export class Commissions {
    * because a story in progress is the thing the captain came back for.
    */
   board(pilot: Pilot, port: PortDef, system: SystemDef, now: number): CommissionOffer[] {
-    const { commissions, systems, commodities } = content();
+    const { commissions, systems, commodities, tuning } = content();
     const held = new Set(this.held(pilot.accountId).map((row) => row.templateId));
 
     const chainOffer = this.nextChainBeat(pilot, port);
@@ -290,6 +300,8 @@ export class Commissions {
       commodities,
       hour: now / 3_600_000,
       raiderNames: RAIDER_NAMES,
+      bondRate: tuning.commissions.bondRate,
+      hunted: (candidate) => tuning.world.raidersBySecurity[candidate.security] > 0,
     })
       .filter((offer) => !held.has(offer.templateId))
       .map((offer) => this.spoken(offer));
@@ -363,7 +375,15 @@ export class Commissions {
    * an id is a claim about what was posted, and a Factor's terms are the
    * Factor's.
    */
-  take(pilot: Pilot, offerId: string, port: PortDef, system: SystemDef, now: number): HeldCommission {
+  take(
+    pilot: Pilot,
+    offerId: string,
+    port: PortDef,
+    system: SystemDef,
+    now: number,
+    /** Units of hold the captain has free, for a commission that loads a consignment. */
+    holdRoom = Number.MAX_SAFE_INTEGER,
+  ): HeldCommission {
     const held = this.held(pilot.accountId);
     if (held.length >= MAX_HELD) throw new CommissionRefused('too-many-commissions');
 
@@ -373,6 +393,19 @@ export class Commissions {
       throw new CommissionRefused('already-taken');
     }
 
+    // A consignment is put aboard here, against a bond. It used not to be:
+    // the Factor's brief said the house owned the goods and wanted them
+    // carried, the captain was handed nothing, and the berth at the other
+    // end paid only a captain who had bought the goods themselves, for less
+    // than they cost. The bond is what stops a consignment being sold at the
+    // next berth: it is worth more than the goods.
+    const consignment = offer.units > 0 && offer.commodityId !== '' && this.market !== undefined;
+    const bond = consignment ? Math.max(0, Math.round(offer.bond ?? 0)) : 0;
+    if (consignment) {
+      if (holdRoom < offer.units) throw new CommissionRefused('hold-full');
+      if (pilot.marks < bond) throw new CommissionRefused('cannot-afford-bond');
+    }
+
     const chain = offerId.startsWith('chain:')
       ? content().commissions.chains.find((candidate) => candidate.id === offer.templateId)
       : undefined;
@@ -380,22 +413,43 @@ export class Commissions {
 
     const id = randomUUID();
     const dueAt = offer.hours > 0 ? now + offer.hours * 3_600_000 : 0;
+    // The paper records the bond that was actually posted, which is what
+    // delivery returns: never one that was only quoted.
+    const terms: CommissionOffer = { ...offer, bond };
 
-    this.store.db
-      .insert(schema.commissions)
-      .values({
-        id,
-        accountId: pilot.accountId,
-        templateId: offer.templateId,
-        chainId: chain?.id ?? '',
-        step,
-        kind: offer.kind,
-        state: 'taken',
-        terms: JSON.stringify(offer),
-        takenAt: now,
-        dueAt,
-      })
-      .run();
+    // The paper, the goods and the bond together or not at all.
+    this.store.transaction(() => {
+      this.store.db
+        .insert(schema.commissions)
+        .values({
+          id,
+          accountId: pilot.accountId,
+          templateId: offer.templateId,
+          chainId: chain?.id ?? '',
+          step,
+          kind: offer.kind,
+          state: 'taken',
+          terms: JSON.stringify(terms),
+          takenAt: now,
+          dueAt,
+        })
+        .run();
+
+      if (consignment) {
+        this.market?.adjustCargo(pilot.accountId, offer.commodityId, offer.units);
+        if (bond > 0) {
+          this.ledger.post(
+            {
+              accountId: pilot.accountId,
+              delta: -bond,
+              category: 'commission-bond',
+              reason: offer.title,
+            },
+            pilot,
+          );
+        }
+      }
+    });
 
     return {
       id,
@@ -406,7 +460,7 @@ export class Commissions {
       step,
       kind: offer.kind,
       state: 'taken',
-      terms: offer,
+      terms,
       title: offer.title,
       brief: offer.brief,
       takenAt: now,
@@ -462,6 +516,21 @@ export class Commissions {
           accountId: pilot.accountId,
           delta: pay,
           category: 'commission-pay',
+          reason: commission.title,
+        },
+        pilot,
+      );
+    }
+
+    // The bond comes back with the fee, to whoever handed the goods over:
+    // it secured the consignment, and they are the one who had it.
+    const bond = Math.max(0, Math.round(commission.terms.bond ?? 0));
+    if (bond > 0) {
+      this.ledger.post(
+        {
+          accountId: pilot.accountId,
+          delta: bond,
+          category: 'commission-bond-returned',
           reason: commission.title,
         },
         pilot,

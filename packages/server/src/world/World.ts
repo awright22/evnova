@@ -128,6 +128,8 @@ export class World {
     this.trades = new Trades(this.store, this.ledger, this.market, this.yard);
     this.orders = new Orders(this.store, this.exchange, this.ledger);
     this.commissions.convoys = this.convoys;
+    // A consignment goes into a captain's hold through the Staple's books.
+    this.commissions.market = this.market;
     // The Staple and the Yard credit companies for what actually leaves a
     // stockpile and what is actually spent on fittings, so they need the
     // Bourse. Set after construction because the Exchange needs the ledger,

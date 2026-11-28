@@ -18,6 +18,7 @@ export const FAUCETS = {
   'share-sale': 'Sold on the Bourse',
   salvage: 'Salvage',
   'refit-refund': 'Refit refund',
+  'commission-bond-returned': 'Bond returned',
 } as const;
 
 /** Marks leaving it. */
@@ -33,6 +34,7 @@ export const SINKS = {
   'trade-fee': 'Fee',
   'licence-purchase': 'Hull licence',
   'letter-of-marque': 'Letter of marque',
+  'commission-bond': 'Bond posted',
 } as const;
 
 /**

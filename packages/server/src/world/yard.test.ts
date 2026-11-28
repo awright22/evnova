@@ -217,6 +217,36 @@ describe('the Yard', () => {
     expect(owned[0]!.placements).toHaveLength(starter().length + 1);
   });
 
+  it('a refit mends only what it replaces', () => {
+    // Every hull used to leave the yard whole, so a refit that changed
+    // nothing cost nothing and mended everything.
+    const pilot = captain('Dented');
+    const built = yard.build({
+      pilot,
+      ...BERTH,
+      name: 'Fair Wear',
+      placements: starter(),
+      now: 1,
+    });
+    const sound = yard.shipsOf(pilot.accountId)[0]!.moduleHp;
+    yard.recordDamage(pilot.accountId, built.shipId, sound.map(() => 1));
+
+    // The same grid again: nothing is fitted, so nothing is mended.
+    const marksBefore = pilot.marks;
+    yard.build({ pilot, ...BERTH, name: 'Fair Wear', placements: starter(), refitting: built.shipId, now: 2 });
+    expect(pilot.marks).toBe(marksBefore);
+    expect(yard.shipsOf(pilot.accountId)[0]!.moduleHp.every((hp) => hp === 1)).toBe(true);
+
+    // One more bay: the bay arrives sound and the rest is as it was.
+    const bay = modules.get('hrc-cargo-1')!;
+    const bigger = [...starter(), { moduleId: bay.id, x: 2, y: 4, rotation: 0 as const }];
+    yard.build({ pilot, ...BERTH, name: 'Fair Wear', placements: bigger, refitting: built.shipId, now: 3 });
+    const after = yard.shipsOf(pilot.accountId)[0]!.moduleHp;
+    expect(after).toHaveLength(starter().length + 1);
+    expect(after.slice(0, -1).every((hp) => hp === 1)).toBe(true);
+    expect(after.at(-1)).toBe(bay.hitPoints);
+  });
+
   it('refuses to refit a hull somebody else owns', () => {
     const mine = captain('Owner');
     const theirs = captain('Stranger');

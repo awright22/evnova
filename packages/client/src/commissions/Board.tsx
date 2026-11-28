@@ -71,6 +71,24 @@ const KINDS: Record<string, string> = {
   smuggling: 'Running',
 };
 
+/**
+ * Where a commission leads, as a captain would say it: the berth and the
+ * system it is in. The board gave only the berth, and a berth's name says
+ * nothing about how many lanes away it is; a bounty has no berth at all.
+ */
+export function whereTo(terms: {
+  readonly kind: string;
+  readonly toPortId: string;
+  readonly toSystemId: string;
+  readonly toPortName?: string | undefined;
+  readonly toSystemName?: string | undefined;
+}): string {
+  const system = terms.toSystemName ?? terms.toSystemId;
+  if (terms.kind === 'bounty' || terms.kind === 'escort') return system;
+  const port = terms.toPortName ?? terms.toPortId;
+  return system === '' ? port : `${port}, ${system}`;
+}
+
 const CHARTERS: Record<string, string> = {
   kessler: 'Kessler & Daughters',
   thirty: 'The Thirty',
@@ -224,16 +242,25 @@ export function Board({
                     <dt className="label">Posted by</dt>
                     <dd>{chosen.charter ? CHARTERS[chosen.charter] : 'the berth'}</dd>
                   </div>
-                  {chosen.units > 0 && (
+                  {chosen.units > 0 && chosen.commodityId !== '' && (
                     <div>
-                      <dt className="label">To carry</dt>
+                      <dt className="label">Put aboard here</dt>
                       <dd className="data">{chosen.units} units</dd>
+                    </div>
+                  )}
+                  {(chosen.bond ?? 0) > 0 && (
+                    <div>
+                      <dt className="label">Bond</dt>
+                      <dd>
+                        <span className="data">{(chosen.bond ?? 0).toLocaleString()} marks</span>,
+                        returned on delivery
+                      </dd>
                     </div>
                   )}
                   {chosen.toSystemId !== '' && (
                     <div>
-                      <dt className="label">To</dt>
-                      <dd>{chosen.toPortName ?? chosen.toPortId}</dd>
+                      <dt className="label">{chosen.kind === 'bounty' ? 'Last reported' : 'To'}</dt>
+                      <dd>{whereTo(chosen)}</dd>
                     </div>
                   )}
                   <div>
@@ -282,7 +309,8 @@ export function Board({
                     </span>
                     {row.toSystemId !== '' && (
                       <span className="board__carried-to">
-                        to {row.toPortName ?? row.toPortId}
+                        {row.kind === 'bounty' ? 'last reported in' : row.kind === 'escort' ? 'in' : 'to'}{' '}
+                        {whereTo(row)}
                       </span>
                     )}
                     {/*

@@ -38,6 +38,29 @@ function runHours(hours: number, step = 6): void {
 }
 
 describe('freight', () => {
+  it('sails at the world\'s own ten-second cadence', () => {
+    // Ten seconds pays for less than half a unit, and a pass that could not
+    // move a whole one used to be thrown away: at real pace nothing ever
+    // sailed. The time is saved up until it pays for a load.
+    market.drift(84, 1);
+
+    const TICK = 10 / 3600;
+    let sailings = 0;
+    let units = 0;
+    for (let i = 0; i < 360; i++) {
+      const moved = freight.run(TICK, 2 + i);
+      if (moved.length > 0) sailings++;
+      units += moved.reduce((sum, load) => sum + load.units, 0);
+    }
+
+    // An hour of ticks: a sailing every couple of minutes, and no more
+    // carried per commodity than an hour's budget pays for.
+    expect(sailings).toBeGreaterThan(10);
+    expect(units).toBeGreaterThan(0);
+    const perCommodity = content().tuning.freight.unitsPerHour;
+    expect(units).toBeLessThanOrEqual(perCommodity * commodities.size);
+  });
+
   it('moves from a surplus to a shortage', () => {
     const provisions = commodities.get('provisions')!;
 

@@ -173,6 +173,22 @@ describe('validation catches broken designs', () => {
     expect(result.problems.map((p) => p.code)).toContain('no-engine');
   });
 
+  it('rejects a design with no thruster', () => {
+    // It could not be turned or stopped, and it used to pass.
+    const result = check([
+      { moduleId: 'hrc-bridge-1', x: 0, y: 0, rotation: 0 },
+      { moduleId: 'slp-engine-1', x: -1, y: 0, rotation: 0 },
+    ]);
+    expect(result.problems.map((p) => p.code)).toContain('no-thruster');
+
+    const fitted = check([
+      { moduleId: 'hrc-bridge-1', x: 0, y: 0, rotation: 0 },
+      { moduleId: 'slp-engine-1', x: -1, y: 0, rotation: 0 },
+      { moduleId: 'slp-thruster-1', x: 0, y: 2, rotation: 0 },
+    ]);
+    expect(fitted.problems.map((p) => p.code)).not.toContain('no-thruster');
+  });
+
   it('rejects overlapping fittings', () => {
     const result = check([
       { moduleId: 'hrc-bridge-1', x: 0, y: 0, rotation: 0 },

@@ -354,6 +354,8 @@ export const Tuning = z.object({
     unitsPerHour: z.number().positive(),
     /** How far from target a berth must be before freight bothers, 0..1. */
     threshold: z.number().min(0).max(1),
+    /** The smallest load worth a sailing: time is saved up until it pays for this. */
+    minLoad: z.number().min(1),
     /** How many lanes a load will travel. */
     maxHops: z.int().positive(),
   }),
@@ -369,6 +371,15 @@ export const Tuning = z.object({
     lapsesBelow: z.number(),
     standingCost: z.number().nonnegative(),
     prizePremium: z.number().min(0).max(0.5),
+  }),
+  commissions: z.object({
+    /**
+     * The bond on a consignment, as a multiple of what the goods are worth
+     * at their base price. Posted when it is taken and returned when it is
+     * delivered. At least 1, or a consignment is worth more sold than
+     * carried.
+     */
+    bondRate: z.number().min(1),
   }),
   standing: z.object({
     floor: z.number(),
@@ -456,6 +467,8 @@ export const Tuning = z.object({
   law: z.object({
     compositionPerDamage: z.number().nonnegative(),
     compositionPerWriteOff: z.int().nonnegative(),
+    /** Marks the Court pays a captain for any of the Unlettered written off. */
+    headMoney: z.int().nonnegative(),
     /** Security levels whose berths turn a posted captain away. */
     postedRefusedIn: z.array(SecurityLevel),
     weightBySecurity: z.object({
@@ -466,6 +479,10 @@ export const Tuning = z.object({
   }),
   world: z.object({
     spawnStandoff: z.number().positive(),
+    /** How far short of a system's principal berth a hull comes out of a lane. */
+    arrivalStandoff: z.number().positive(),
+    /** And the least distance from the star it is ever set down at. */
+    arrivalStarClearance: z.number().positive(),
     raiderStandoff: z.number().positive(),
     raiderScatter: z.number().positive(),
     /** How many Unlettered hunt a system, by how much law reaches it. */
@@ -636,6 +653,8 @@ export const CommissionTemplate = z.object({
   commodities: z.array(CommodityId).default([]),
   /** Standing the poster gains when it is answered. */
   standing: z.number().default(0),
+  /** The furthest it will send a captain, in lanes. */
+  maxJumps: z.int().positive().default(6),
 });
 export type CommissionTemplate = z.infer<typeof CommissionTemplate>;
 

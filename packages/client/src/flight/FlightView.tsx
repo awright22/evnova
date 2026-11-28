@@ -68,6 +68,8 @@ export interface FlightViewProps {
     composition: number;
   };
   readonly notice: string | undefined;
+  /** Whether that notice is something the world said, and not a refusal. */
+  readonly noticeIsNews?: boolean;
   /** The system the captain has plotted for, if any. J spools for it. */
   readonly course: string | undefined;
   /** The plotted system's in-world name, for the instruments. */
@@ -119,6 +121,7 @@ export function FlightView({
   room,
   purse,
   notice,
+  noticeIsNews,
   course,
   courseName,
   onLand,
@@ -162,6 +165,7 @@ export function FlightView({
     integrity: 1,
     target: undefined,
     refusal: undefined,
+    refusalIsNews: false,
     propellant: 0,
     propellantCapacity: 0,
     marks: 0,
@@ -224,6 +228,7 @@ export function FlightView({
   const liveRef = useRef({
     purse,
     notice,
+    noticeIsNews,
     course,
     courseName,
     onLand,
@@ -235,6 +240,7 @@ export function FlightView({
   liveRef.current = {
     purse,
     notice,
+    noticeIsNews,
     course,
     courseName,
     onLand,
@@ -818,6 +824,8 @@ export function FlightView({
           readout.refusal = writtenOffRef.current
             ? undefined
             : (liveRef.current.notice ?? session.lastRefusal);
+          readout.refusalIsNews =
+            liveRef.current.notice !== undefined && liveRef.current.noticeIsNews === true;
           readout.propellant = liveRef.current.purse.propellant;
           readout.propellantCapacity = liveRef.current.purse.propellantCapacity;
           readout.marks = liveRef.current.purse.marks;

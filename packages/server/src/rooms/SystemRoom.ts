@@ -27,7 +27,10 @@ import {
   LaunchIntent,
   PortServiceIntent,
   SCOOP_RANGE,
+  CHARTER_NAMES,
   SHIP_INPUT_SANITIZE,
+  arrivalPoint,
+  raidIsLawful,
   ScoopIntent,
   TargetIntent,
   jumpCost,
@@ -538,10 +541,16 @@ export class SystemRoom extends Room<{
       const port = this.system?.ports.find((p) => p.id === pilot.landedPortId);
       if (!port) return ctx.reject('unknown-target');
 
-      const { tuning, blueprints, modules } = content();
+      const { tuning, modules } = content();
       const prices = tuning.ports;
-      const blueprint = blueprints.get(pilot.blueprintId);
-      if (!blueprint) return ctx.reject('not-owned');
+      // The hull the captain is actually in, which for one built at a Yard is
+      // not the catalogue draught they last flew. Reading that draught here
+      // priced repairs against the wrong fittings, wrote them to a record a
+      // built hull does not read, and measured the tanks of a hull that was
+      // not alongside: the berth took the money, the engine stayed dead, and
+      // a sixty-unit tank holding thirty was told it was full.
+      const { blueprint, damage } = this.hullFor(pilot);
+      const owned = damage !== undefined ? world().yard.flying(pilot.accountId) : undefined;
 
       const placed = placeAll(blueprint.placements, modules);
       const stats = deriveStats(placed, tuning);
@@ -552,22 +561,30 @@ export class SystemRoom extends Room<{
             if (!port.services.includes('repair')) return ctx.reject('no-such-service');
 
             const intact = placed.map((m) => m.def.hitPoints);
+            // A built hull's damage is on its own row; a catalogue draught's
+            // is on the captain's.
+            const recorded = damage ?? pilot.moduleHp;
             const missing = intact.reduce(
-              (sum, max, index) => sum + Math.max(0, max - (pilot.moduleHp[index] ?? max)),
+              (sum, max, index) => sum + Math.max(0, max - (recorded[index] ?? max)),
               0,
             );
             if (missing <= 0) return ctx.reject('nothing-to-do');
 
             const cost = Math.ceil(missing * prices.repairPricePerPoint);
-            world().ledger.post(
-              {
-                accountId: pilot.accountId,
-                delta: -cost,
-                category: 'repair',
-                reason: `Repairs at ${port.name}`,
-              },
-              pilot,
-            );
+            // The money and the mending together, on whichever record the
+            // hull is read from when it next launches.
+            world().store.transaction(() => {
+              world().ledger.post(
+                {
+                  accountId: pilot.accountId,
+                  delta: -cost,
+                  category: 'repair',
+                  reason: `Repairs at ${port.name}`,
+                },
+                pilot,
+              );
+              if (owned) world().yard.recordDamage(pilot.accountId, owned.id, intact);
+            });
             pilot.moduleHp = [...intact];
             world().pilots.touch(pilot.accountId);
             this.sendPurse(client.sessionId);
@@ -873,8 +890,19 @@ export class SystemRoom extends Room<{
         if (!port || !this.system) return ctx.reject('unknown-target');
 
         try {
-          const taken = world().commissions.take(pilot, message.id, port, this.system, Date.now());
+          const room = this.holdCapacityOf(pilot) - world().market.cargoUnits(pilot.accountId);
+          const taken = world().commissions.take(
+            pilot,
+            message.id,
+            port,
+            this.system,
+            Date.now(),
+            Math.max(0, room),
+          );
           this.sendCommissions(client.sessionId);
+          // A consignment has gone into the hold and a bond out of the purse.
+          this.sendPurse(client.sessionId);
+          this.sendStaple(client.sessionId, port);
           return taken;
         } catch (error) {
           if (error instanceof CommissionRefused) return ctx.reject(error.reason);
@@ -2719,16 +2747,18 @@ export class SystemRoom extends Room<{
       }
       pilot.propellant -= cost;
       pilot.systemId = destination;
-      // Arrive at the edge of the destination on the heading the hull jumped
-      // on: out of the far side of the sky and still pointing where it was
-      // pointing, which is inward. A captain chooses where they come in by
-      // where they point, and the lane's view, which shows the hull holding
-      // that heading, agrees with the sky on either side of it.
-      const heading = ship.angle;
-      const edge = (content().systems.get(destination)?.radius ?? 30000) * 0.82;
-      pilot.x = -Math.cos(heading) * edge;
-      pilot.y = -Math.sin(heading) * edge;
-      pilot.angle = heading;
+      // Out of the lane short of the destination's principal berth, on the
+      // heading the hull jumped on: still pointing where it was pointing,
+      // with the berth ahead. The lane's view shows the hull holding that
+      // heading, so the sky on either side of it agrees. See `arrivalPoint`
+      // for why it is not the edge of the system any more.
+      const arriving = content().systems.get(destination);
+      if (arriving) {
+        const at = arrivalPoint(arriving, ship.angle, content().tuning);
+        pilot.x = at.x;
+        pilot.y = at.y;
+        pilot.angle = at.angle;
+      }
       pilot.moduleHp = [...runtime.hp];
       pilot.shield = ship.shield;
       pilot.ammo = runtime.ammo;
@@ -2904,12 +2934,24 @@ export class SystemRoom extends Room<{
    * around would be a tap; one that never refilled would be stripped by the
    * first captain to find it and worth nothing to anybody after.
    */
+  /** The part of a unit each rock has grown back and not yet shown. */
+  private readonly rockCarry = new Map<string, number>();
+
   regrowBelt(hours: number): void {
     if (hours <= 0 || this.state.asteroids.size === 0) return;
     const perDay = content().tuning.world.rockPerDay;
-    for (const rock of this.state.asteroids.values()) {
-      if (rock.left >= rock.whole) continue;
-      rock.left = Math.round(regrown(rock.left, rock.whole, hours, perDay));
+    for (const [id, rock] of this.state.asteroids) {
+      if (rock.left >= rock.whole) {
+        this.rockCarry.delete(id);
+        continue;
+      }
+      // What is left in a rock is a whole number and a tick grows a small
+      // fraction of one back. Rounded off each time, a cut rock stayed cut
+      // for good; the fraction is kept until it comes to a unit.
+      const exact = regrown(rock.left, rock.whole, hours, perDay) + (this.rockCarry.get(id) ?? 0);
+      const whole = Math.min(rock.whole, Math.floor(exact));
+      this.rockCarry.set(id, whole >= rock.whole ? 0 : exact - whole);
+      rock.left = whole;
     }
   }
 
@@ -2961,13 +3003,43 @@ export class SystemRoom extends Room<{
         this.spawnHull(id, this.rng.pick(PATROL_BLUEPRINTS), patrolName(this.rng), false, role);
         this.pilots.set(id, patrolPilot(id, `${this.roomId}:${id}`));
       } else {
-        this.spawnHull(id, this.rng.pick(RAIDER_BLUEPRINTS), raiderName(this.rng), true, role);
+        this.spawnHull(
+          id,
+          this.rng.pick(RAIDER_BLUEPRINTS),
+          this.wantedHere() ?? raiderName(this.rng),
+          true,
+          role,
+        );
         this.pilots.set(id, unletteredPilot(id, `${this.roomId}:${id}`));
       }
     } else if (held.length > wanted) {
       const id = held.at(-1);
       if (id !== undefined) this.removeHull(id);
     }
+  }
+
+  /**
+   * A name some captain here holds a bounty on, that no hull here is flying.
+   *
+   * A bounty names one of the Unlettered and the system they were last
+   * reported in, and the names used to be dealt at random as raiders
+   * spawned: a captain could clear a system ten times over and never meet
+   * the one they had paper for. The next of the Unlettered to turn up in the
+   * system a bounty names is the one it names.
+   */
+  private wantedHere(): string | undefined {
+    const flying = new Set<string>();
+    for (const ship of this.state.ships.values()) {
+      if (ship.destroyedAt === 0) flying.add(ship.callsign);
+    }
+    for (const pilot of this.pilotsBySession.values()) {
+      for (const held of world().commissions.workingOn(pilot.accountId)) {
+        if (held.kind !== 'bounty' || held.terms.target === '') continue;
+        if (held.terms.toSystemId !== '' && held.terms.toSystemId !== this.system?.id) continue;
+        if (!flying.has(held.terms.target)) return held.terms.target;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -3114,14 +3186,26 @@ export class SystemRoom extends Room<{
         );
       }
 
-      pilot.composition += Math.round(seized * tuning.law.compositionPerDamage);
-      world().pilots.touch(pilot.accountId);
+      // Through the same door as any other composition, so the hull reads as
+      // posted to everybody and the captain is told. It was added to the row
+      // directly, and the first a captain knew of it was a berth refusing
+      // them.
+      const struck = Math.round(seized * tuning.law.compositionPerDamage);
+      this.addComposition(pilot, sessionId, struck);
 
+      // And said in full, after the posting, so this is the line left on the
+      // glass: what was taken, whose it was, and what it cost.
+      const { commodities } = content();
+      const taken = found
+        .map((row) => `${row.units} ${commodities.get(row.commodityId)?.name ?? row.commodityId}`)
+        .join(', ');
+      const holders = [...new Set(found.map((row) => CHARTER_NAMES[row.holder]))].join(' and ');
       this.clients.get(sessionId)?.send('scanned', {
         kind: 'seized',
         text:
-          `A patrol scanned your hull and took ${seized} units of monopoly goods. ` +
-          'The Prize Court has entered a composition against you.',
+          `A patrol scanned your hull and took ${taken}: in the Home Roads that is ` +
+          `${holders}'s to carry, and yours only with their good standing. ` +
+          `The Prize Court has entered ${struck.toLocaleString()} marks against you.`,
         seized,
       });
       this.sendPurse(sessionId);
@@ -3179,6 +3263,27 @@ export class SystemRoom extends Room<{
         });
         this.sendPurse(killedBy);
         this.sendCommissions(killedBy);
+      }
+
+      // Head money. The Court pays on any of the Unlettered written off,
+      // named on a board or not: until now clearing a lane paid nothing at
+      // all, and the ledger's bounty category had never had an entry in it.
+      const head = tuning.law.headMoney;
+      if (head > 0) {
+        world().ledger.post(
+          {
+            accountId: killer.accountId,
+            delta: head,
+            category: 'bounty',
+            reason: `Head money on ${ship.callsign}`,
+          },
+          killer,
+        );
+        this.clients.get(killedBy)?.send('scanned', {
+          kind: 'head-money',
+          text: `The Prize Court pays ${head.toLocaleString()} marks on ${ship.callsign}, written off.`,
+        });
+        this.sendPurse(killedBy);
       }
 
       const owner = this.system?.ports.find((port) => isCharter(port.owner))?.owner;
@@ -3776,6 +3881,29 @@ export class SystemRoom extends Room<{
     if (!target || target.hostile || target.destroyedAt > 0) return;
     // Posted: the Court has already said this hull may be answered for.
     if (target.posted) return;
+
+    // A letter of marque is the document that makes it lawful: the other two
+    // companies' hulls, outside the Home Roads. The rule was written and
+    // never asked, so the 240,000 marks bought a premium on prize cargo and
+    // a posting for taking any. A company's freighter is its berth's; a
+    // captain flies for whoever's letter they hold; a patrol is the Court's
+    // and is nobody's lawful prize.
+    if (!target.patrol) {
+      const letter = isCharter(pilot.letter) ? pilot.letter : undefined;
+      const victim = this.pilotsBySession.get(targetId);
+      const theirs = target.freighter
+        ? this.system?.ports.find((port) => isCharter(port.owner))?.owner
+        : victim?.letter;
+      if (
+        raidIsLawful(
+          letter,
+          theirs !== undefined && isCharter(theirs) ? theirs : undefined,
+          this.system?.region ?? '',
+        )
+      ) {
+        return;
+      }
+    }
 
     this.addComposition(pilot, shooterId, struck);
   }

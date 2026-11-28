@@ -75,6 +75,13 @@ export function ChatOverlay({
     if (!captureKeys) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (composing || event.key !== 'Enter' || event.repeat) return;
+      // Not an Enter something else has already taken. The chart spools on
+      // Enter and closes, and closing it is what turns this listener on:
+      // React settles that inside the same keypress, so the press that
+      // spooled the drive went on up to the window and opened the composer
+      // as well, and the captain was left with a lane taking hold and a
+      // text box holding the helm.
+      if (event.defaultPrevented) return;
       // Not while something else is taking typing, such as the Register.
       const active = document.activeElement;
       if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;

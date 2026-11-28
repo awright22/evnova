@@ -45,6 +45,11 @@ export interface CommissionTerms {
   /** The named Unlettered captain, for a bounty. */
   readonly target: string;
   /**
+   * Marks posted against the consignment when it is taken, and returned with
+   * the fee when it is delivered. Absent or 0 for work that carries nothing.
+   */
+  readonly bond?: number;
+  /**
    * Where it is going, in the words the berth is called by.
    *
    * Carried beside the id rather than looked up by the interface, because
@@ -125,6 +130,10 @@ export function boardFor(options: {
   hour: number;
   /** Names the Unlettered go by, for bounties. */
   raiderNames: readonly string[];
+  /** The bond on a consignment, as a multiple of its goods' base price. */
+  bondRate: number;
+  /** Whether the Unlettered hunt a system: a bounty is posted for nowhere else. */
+  hunted: (system: SystemDef) => boolean;
 }): CommissionOffer[] {
   const window = Math.floor(options.hour / BOARD_HOURS);
   const rng = new Rng(`board:${options.port.id}:${window}`);
@@ -143,6 +152,12 @@ export function boardFor(options: {
   const destinations = [...options.systems.values()].filter(
     (system) => system.id !== options.system.id && system.ports.length > 0,
   );
+  const lanesTo = new Map(
+    destinations.map((system) => [
+      system.id,
+      Math.max(1, hopsBetween(options.system, system, options.systems)),
+    ]),
+  );
 
   const offers: CommissionOffer[] = [];
   const used = new Set<string>();
@@ -154,20 +169,41 @@ export function boardFor(options: {
     if (used.has(template.id)) continue;
     used.add(template.id);
 
-    const destination =
-      destinations.length > 0 ? rng.pick(destinations) : options.system;
+    // Only as far as this kind of work goes, and a bounty only where the
+    // Unlettered actually are. The board used to pick from the whole Reach:
+    // half of what a new captain was offered lay four lanes or more away,
+    // and a quarter of the bounties named a system no raider has ever been
+    // in.
+    const within = destinations.filter(
+      (system) =>
+        (lanesTo.get(system.id) ?? Infinity) <= template.maxJumps
+        && (template.kind !== 'bounty' || options.hunted(system)),
+    );
+    // Nowhere this template can send anybody from here: it is not posted.
+    if (within.length === 0) continue;
+
+    const destination = rng.pick(within);
     const toPort = rng.pick(destination.ports);
-    const jumps = Math.max(1, hopsBetween(options.system, destination, options.systems));
+    const jumps = lanesTo.get(destination.id) ?? 1;
 
     const units =
       template.units[1] > 0
         ? Math.round(rng.range(template.units[0], template.units[1]))
         : 0;
 
-    const commodityId =
+    // Goods are carried by a delivery and by a smuggling run, and by nothing
+    // else. Every offer used to be given a commodity, so "4 assessors to
+    // Manifest" was settled only by a captain who happened to land with four
+    // units of something the board never named.
+    const carries = template.kind === 'delivery' || template.kind === 'smuggling';
+    const picked =
       template.commodities.length > 0
         ? rng.pick(template.commodities)
         : pickTradedGood(options.port, options.commodities, rng);
+    const commodityId = carries ? picked : '';
+    const bond = carries
+      ? Math.round(units * (options.commodities.get(commodityId)?.basePrice ?? 0) * options.bondRate)
+      : 0;
 
     const terms: CommissionTerms = {
       templateId: template.id,
@@ -187,6 +223,7 @@ export function boardFor(options: {
         template.kind === 'bounty' && options.raiderNames.length > 0
           ? rng.pick(options.raiderNames)
           : '',
+      bond,
     };
 
     offers.push({ ...terms, id: `${options.port.id}:${window}:${template.id}` });

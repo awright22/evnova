@@ -703,6 +703,7 @@ function Sky({
               room={snapshot.room}
               purse={purse}
               notice={snapshot.notice}
+              noticeIsNews={snapshot.noticeIsNews}
               course={snapshot.course}
               courseName={
                 snapshot.course === undefined

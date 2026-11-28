@@ -394,3 +394,187 @@ describe('the three chains run to their endings', () => {
     expect(beats).toHaveLength(0);
   });
 });
+
+describe('what the board asks of a captain', () => {
+  /** Every offer every charter's favourite sees, anywhere, over a day. */
+  function everyOffer(): { offer: ReturnType<Commissions['board']>[number]; system: SystemDef }[] {
+    const crew = CHARTERS.map((charter) => captain(`Reader${charter}`, charter, 900));
+    const out: { offer: ReturnType<Commissions['board']>[number]; system: SystemDef }[] = [];
+    for (const { port, system } of berths()) {
+      for (let window = 0; window < 4; window += 1) {
+        for (const pilot of crew) {
+          for (const offer of commissions.board(pilot, port, system, T0 + window * WINDOW)) {
+            if (!offer.id.startsWith('chain:')) out.push({ offer, system });
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Lanes between two systems, by the galaxy's own links. */
+  function lanes(from: SystemDef, toId: string): number {
+    const { systems } = content();
+    const seen = new Set([from.id]);
+    let frontier = [from.id];
+    for (let hops = 0; frontier.length > 0; hops += 1) {
+      if (frontier.includes(toId)) return hops;
+      const next: string[] = [];
+      for (const id of frontier) {
+        for (const link of systems.get(id)?.links ?? []) {
+          if (!seen.has(link)) {
+            seen.add(link);
+            next.push(link);
+          }
+        }
+      }
+      frontier = next;
+    }
+    return Infinity;
+  }
+
+  it('asks for goods only of work that carries goods', () => {
+    // Passengers, bounties and escorts used to be given a commodity nobody
+    // was shown, and were settled only by a captain who landed with it.
+    for (const { offer } of everyOffer()) {
+      const carries = offer.kind === 'delivery' || offer.kind === 'smuggling';
+      expect(offer.commodityId !== '', `${offer.templateId} carries goods`).toBe(carries);
+      expect((offer.bond ?? 0) > 0, `${offer.templateId} is bonded`).toBe(carries);
+    }
+  });
+
+  it('bonds a consignment for more than it is worth', () => {
+    const { commodities, tuning } = content();
+    for (const { offer } of everyOffer()) {
+      if (offer.commodityId === '') continue;
+      const worth = offer.units * (commodities.get(offer.commodityId)?.basePrice ?? 0);
+      expect(offer.bond ?? 0).toBeGreaterThanOrEqual(worth);
+      expect(offer.bond ?? 0).toBeLessThanOrEqual(Math.round(worth * tuning.commissions.bondRate));
+    }
+  });
+
+  it('sends nobody further than the work goes, and no bounty where there are no Unlettered', () => {
+    const { systems, tuning } = content();
+    const templates = new Map(content().commissions.templates.map((t) => [t.id, t]));
+    const offers = everyOffer();
+    expect(offers.length).toBeGreaterThan(100);
+
+    for (const { offer, system } of offers) {
+      const template = templates.get(offer.templateId)!;
+      expect(lanes(system, offer.toSystemId), offer.id).toBeLessThanOrEqual(template.maxJumps);
+      if (offer.kind === 'bounty') {
+        const security = systems.get(offer.toSystemId)!.security;
+        expect(tuning.world.raidersBySecurity[security], `${offer.id} in ${offer.toSystemId}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('offers a new captain work within two lanes at most Home Roads berths', () => {
+    // No standing with anybody: what the Factor shows somebody on their
+    // first day. The board used to send half of it four lanes or more out.
+    const pilot = captain('Firstday');
+    let withWork = 0;
+    let home = 0;
+    for (const { port, system } of berths()) {
+      if (system.region !== 'home-roads') continue;
+      home += 1;
+      const near = commissions
+        .board(pilot, port, system, T0)
+        .filter((offer) => lanes(system, offer.toSystemId) <= 2);
+      if (near.length > 0) withWork += 1;
+    }
+    expect(withWork).toBeGreaterThanOrEqual(Math.ceil(home * 0.6));
+  });
+});
+
+describe('a consignment', () => {
+  /** The cargo a captain is carrying, for a market that is only a hold. */
+  function holdOnly(): { hold: Map<string, number>; market: NonNullable<Commissions['market']> } {
+    const hold = new Map<string, number>();
+    const market = {
+      adjustCargo(_accountId: string, commodityId: string, delta: number): void {
+        hold.set(commodityId, (hold.get(commodityId) ?? 0) + delta);
+      },
+    } as unknown as NonNullable<Commissions['market']>;
+    return { hold, market };
+  }
+
+  /** The first carriage offer on any board that this captain can see. */
+  function carriage(pilot: Pilot): { offer: ReturnType<Commissions['board']>[number]; port: PortDef; system: SystemDef } {
+    for (const { port, system } of berths()) {
+      for (const offer of commissions.board(pilot, port, system, T0)) {
+        if (offer.kind === 'delivery' && !offer.id.startsWith('chain:') && (offer.bond ?? 0) > 0) {
+          return { offer, port, system };
+        }
+      }
+    }
+    throw new Error('no berth is posting carriage');
+  }
+
+  it('is put aboard when it is taken, against its bond, and the bond comes back with the fee', () => {
+    const { hold, market } = holdOnly();
+    commissions.market = market;
+    const pilot = captain('Carrier');
+    ledger.post({ accountId: pilot.accountId, delta: 50_000, category: 'starting-balance', reason: 'test' }, pilot);
+    const before = pilot.marks;
+
+    const { offer, port, system } = carriage(pilot);
+    const taken = commissions.take(pilot, offer.id, port, system, T0, 1000);
+
+    expect(hold.get(offer.commodityId)).toBe(offer.units);
+    expect(pilot.marks).toBe(before - (offer.bond ?? 0));
+
+    const said = commissions.settle(pilot, taken, T0 + 1000);
+    expect(said.pay).toBe(offer.pay);
+    expect(pilot.marks).toBe(before + offer.pay);
+  });
+
+  it('is refused to a hold with no room for it, and nothing is taken', () => {
+    const { hold, market } = holdOnly();
+    commissions.market = market;
+    const pilot = captain('Fullhold');
+    ledger.post({ accountId: pilot.accountId, delta: 50_000, category: 'starting-balance', reason: 'test' }, pilot);
+    const before = pilot.marks;
+
+    const { offer, port, system } = carriage(pilot);
+    expect(() => commissions.take(pilot, offer.id, port, system, T0, offer.units - 1)).toThrow(
+      CommissionRefused,
+    );
+    expect(hold.size).toBe(0);
+    expect(pilot.marks).toBe(before);
+    expect(commissions.held(pilot.accountId)).toHaveLength(0);
+  });
+
+  it('is refused to a captain who cannot post the bond', () => {
+    const { hold, market } = holdOnly();
+    commissions.market = market;
+    const pilot = captain('Shortpurse');
+    // Down to less than any bond.
+    ledger.post({ accountId: pilot.accountId, delta: -(pilot.marks - 1), category: 'cargo-purchase', reason: 'test' }, pilot);
+
+    const { offer, port, system } = carriage(pilot);
+    let refusal = '';
+    try {
+      commissions.take(pilot, offer.id, port, system, T0, 1000);
+    } catch (error) {
+      refusal = error instanceof CommissionRefused ? error.reason : String(error);
+    }
+    expect(refusal).toBe('cannot-afford-bond');
+    expect(hold.size).toBe(0);
+    expect(pilot.marks).toBe(1);
+  });
+
+  it('keeps the bond when the commission is given up', () => {
+    const { market } = holdOnly();
+    commissions.market = market;
+    const pilot = captain('Quitter');
+    ledger.post({ accountId: pilot.accountId, delta: 50_000, category: 'starting-balance', reason: 'test' }, pilot);
+    const before = pilot.marks;
+
+    const { offer, port, system } = carriage(pilot);
+    const taken = commissions.take(pilot, offer.id, port, system, T0, 1000);
+    commissions.abandon(pilot, taken.id, T0 + 1000);
+
+    expect(pilot.marks).toBe(before - (offer.bond ?? 0));
+  });
+});

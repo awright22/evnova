@@ -65,6 +65,18 @@ export class Freight {
    */
   exchange: Exchange | undefined;
 
+  /**
+   * Hours of freight not yet run.
+   *
+   * The world ticks every ten seconds, which pays for less than half a unit
+   * at the data's rate, and a pass that could not move a whole unit used to
+   * be thrown away: at the world's real pace no freighter ever sailed, no
+   * berth was ever resupplied, and every listing on the Bourse fell to its
+   * floor for want of the earnings freight brings. The hours are kept until
+   * they pay for a load worth sending.
+   */
+  private owedHours = 0;
+
   constructor(private readonly market: Market) {}
 
   /**
@@ -80,8 +92,10 @@ export class Freight {
 
     const { commodities, systems, tuning } = content();
     const moved: Shipment[] = [];
-    const budget = tuning.freight.unitsPerHour * hours;
-    if (budget < 1) return [];
+    this.owedHours += hours;
+    const budget = tuning.freight.unitsPerHour * this.owedHours;
+    if (budget < tuning.freight.minLoad) return [];
+    this.owedHours = 0;
 
     for (const commodity of commodities.values()) {
       const candidates = this.survey(systems, commodity);

@@ -78,6 +78,7 @@ export const REJECTIONS = {
   'no-such-commission': 'That commission is no longer posted.',
   'already-taken': 'You are already carrying that one.',
   'too-many-commissions': 'You have as much work in hand as a Factor will give you.',
+  'cannot-afford-bond': 'You cannot post the bond on that consignment.',
   'no-such-captain': 'No captain of that callsign is on the Register.',
   'already-in-a-convoy': 'That captain already sails in a convoy.',
   'not-in-a-convoy': 'You are not sailing in a convoy.',

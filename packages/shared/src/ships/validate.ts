@@ -20,6 +20,7 @@ export type ProblemCode =
   | 'no-bridge'
   | 'many-bridges'
   | 'no-engine'
+  | 'no-thruster'
   | 'no-tank'
   | 'overlap'
   | 'disconnected'
@@ -85,6 +86,22 @@ export function validateDesign(
     problems.push({
       code: 'no-engine',
       message: 'No engine. The hull will not move under its own power.',
+      placements: [],
+    });
+  }
+
+  // --- At least one thruster ----------------------------------------------
+  //
+  // A hull is turned by its thrusters and by nothing else, and it is braked
+  // by turning about and burning. One with none answers neither key: it
+  // passed the survey, cost fifteen thousand marks, and flew in a straight
+  // line at whatever speed it had reached until it met something. Like a
+  // hull with no tank, that is not a design with a drawback.
+  const thrusters = indicesOfType('thruster');
+  if (thrusters.length === 0) {
+    problems.push({
+      code: 'no-thruster',
+      message: 'No thruster. The hull will go where it is pointed and cannot be turned or stopped.',
       placements: [],
     });
   }

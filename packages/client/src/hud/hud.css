@@ -424,6 +424,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Something the world said, on the line a refusal uses: not an error, so not its colour. */
+.hud__refusal--news {
+  border-color: var(--amber-dim);
+  max-width: 62ch;
+}
+
 /* --- Bearings ------------------------------------------------------------- */
 
 /*

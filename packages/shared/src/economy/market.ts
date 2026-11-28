@@ -224,6 +224,34 @@ export function driftStock(
 }
 
 /**
+ * Drift a berth's stock in whole units, carrying what is left over.
+ *
+ * Stock is a whole number and the world ticks every ten seconds. A berth
+ * making 48 an hour makes an eighth of a unit in a tick, and one that rounds
+ * that off each time makes nothing, for ever: at the world's real pace no
+ * berth ever got hungry and no shelf ever refilled. `carry` is the part of a
+ * unit a berth has made or eaten and not yet shown, and comes back with the
+ * new stock to be passed in again next time, so ten-second ticks and one
+ * long step arrive at the same place.
+ *
+ * A berth at its ceiling, or with nothing left on the shelf, is not owed the
+ * difference later: the carry is dropped whenever the stock was held to a
+ * bound.
+ */
+export function driftWhole(
+  pile: Stockpile,
+  ratePerHour: number,
+  hours: number,
+  carry: number,
+): { stock: number; carry: number } {
+  if (hours <= 0) return { stock: pile.stock, carry };
+  const owed = ratePerHour * hours + carry;
+  const whole = Math.round(owed);
+  const stock = Math.max(0, Math.min(pile.capacity, pile.stock + whole));
+  return { stock, carry: stock === pile.stock + whole ? owed - whole : 0 };
+}
+
+/**
  * How far a berth's stock has strayed from what it wants, as a fraction.
  *
  * Positive means a glut, negative a shortage. This is what NPC freight steers

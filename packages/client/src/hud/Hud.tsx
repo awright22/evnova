@@ -51,6 +51,8 @@ export interface HudReadout {
   target: TargetReadout | undefined;
   /** The most recent refused intent, shown briefly as a designed state. */
   refusal: string | undefined;
+  /** That line is something the world said, and is headed as that. */
+  refusalIsNews: boolean;
   /** What the captain has aboard and on account. */
   propellant: number;
   propellantCapacity: number;
@@ -131,8 +133,11 @@ export function Hud({
       {shown.target && <TargetPanel target={shown.target} />}
 
       {shown.refusal !== undefined && (
-        <div className="hud__refusal panel" role="status">
-          <span className="micro">Refused</span>
+        <div
+          className={`hud__refusal panel${shown.refusalIsNews ? ' hud__refusal--news' : ''}`}
+          role="status"
+        >
+          <span className="micro">{shown.refusalIsNews ? 'Notice' : 'Refused'}</span>
           <span>{shown.refusal}</span>
         </div>
       )}

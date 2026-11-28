@@ -17,9 +17,11 @@ import {
   capacityFor,
   content,
   isCharter,
+  monopolyHolder,
   prizePremium,
   type Charter,
-  driftStock,
+  type Tuning,
+  driftWhole,
   netRate,
   workingRate,
   openingPile,
@@ -73,6 +75,12 @@ export interface Listing {
   readonly pressure: number;
   /** Units the captain is carrying. */
   readonly carried: number;
+  /**
+   * Whose monopoly this good is in the Home Roads, and whether that company
+   * holds this captain in good enough standing to carry it there. Absent for
+   * a good nobody holds.
+   */
+  readonly monopoly?: { readonly holder: Charter; readonly licensed: boolean };
 }
 
 /** Where one commodity stands across the whole Reach. */
@@ -109,6 +117,24 @@ export interface BerthSurvey {
   }[];
 }
 
+/**
+ * Whose monopoly a good is, for a listing.
+ *
+ * A berth sells a monopoly good to anybody: buying it is not the offence,
+ * carrying it through the Home Roads is. The Staple said nothing about that,
+ * so the one good worth carrying out of the first berth a captain ever sees
+ * was the one a patrol would take off them half a minute later.
+ */
+function monopolyOn(
+  commodityId: string,
+  regard: Record<Charter, number> | undefined,
+  tuning: Tuning,
+): { monopoly?: { holder: Charter; licensed: boolean } } {
+  const holder = monopolyHolder(commodityId, tuning);
+  if (holder === undefined) return {};
+  return { monopoly: { holder, licensed: (regard?.[holder] ?? 0) >= tuning.letters.goodStanding } };
+}
+
 /** What a trade actually did. */
 export interface TradeResult {
   readonly units: number;
@@ -138,6 +164,13 @@ export class Market {
    */
   standings: Standings | undefined;
 
+  /**
+   * The part of a unit each berth has made or eaten and not yet shown, by
+   * berth and commodity. Kept here and not on the row: it is always less
+   * than one unit, and losing it to a restart costs nobody anything.
+   */
+  private readonly driftCarry = new Map<string, number>();
+
   constructor(
     private readonly store: Store,
     private readonly ledger: Ledger,
@@ -158,6 +191,7 @@ export class Market {
       ? (this.standings?.discount(pilot.accountId, port.owner) ?? 0)
       : 0;
     const premium = prizePremium(pilot.letter as Charter | undefined, port.owner, tuning);
+    const regard = this.standings?.of(pilot.accountId);
 
     return [...commodities.values()].map((commodity) => {
       const pile = this.pileOf(port, commodity);
@@ -187,6 +221,7 @@ export class Market {
         capacity: pile.capacity,
         pressure: pressure(pile),
         carried,
+        ...monopolyOn(commodity.id, regard, tuning),
       };
     });
   }
@@ -517,8 +552,10 @@ export class Market {
             if (rate === 0) continue;
 
             const pile = this.pileOf(port, commodity);
-            const next = Math.round(driftStock(pile, rate, hours));
-            if (next !== pile.stock) this.writeStock(port.id, commodity.id, next, now);
+            const key = `${port.id}:${commodity.id}`;
+            const next = driftWhole(pile, rate, hours, this.driftCarry.get(key) ?? 0);
+            this.driftCarry.set(key, next.carry);
+            if (next.stock !== pile.stock) this.writeStock(port.id, commodity.id, next.stock, now);
           }
         }
       }

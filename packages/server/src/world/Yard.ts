@@ -714,10 +714,25 @@ export class Yard {
         }
       }
 
-      // Hit points for the hull as it now stands. A hull leaves the yard
-      // sound: a refit that touches a module replaces it, and paying a yard
-      // to fit a plate that arrives already dented is not a thing.
-      const moduleHp = placed.map((module) => module.def.hitPoints);
+      // Hit points for the hull as it now stands. A fitting the yard puts in
+      // is sound: paying a yard to fit a plate that arrives already dented
+      // is not a thing. A fitting it did not touch is as it was. Every hull
+      // used to leave the yard whole, so a refit that changed nothing cost
+      // nothing and mended everything, and nobody need ever pay for repairs.
+      const fitted = (placement: Placement): string =>
+        `${placement.moduleId}@${placement.x},${placement.y},${placement.rotation ?? 0}`;
+      const asItWas = new Map<string, number>();
+      if (previous) {
+        previous.placements.forEach((placement, index) => {
+          const hp = previous.moduleHp[index];
+          if (hp !== undefined) asItWas.set(fitted(placement), hp);
+        });
+      }
+      const moduleHp = placed.map((module, index) => {
+        const placement = options.placements[index];
+        const was = placement ? asItWas.get(fitted(placement)) : undefined;
+        return was === undefined ? module.def.hitPoints : Math.max(0, Math.min(module.def.hitPoints, was));
+      });
 
       const shipId = previous?.id ?? randomUUID();
       if (previous) {

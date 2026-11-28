@@ -106,6 +106,8 @@ export interface StapleState {
     capacity: number;
     pressure: number;
     carried: number;
+    /** Whose monopoly it is in the Home Roads, and whether this captain may carry it there. */
+    monopoly?: { holder: string; licensed: boolean };
   }[];
   readonly holdCapacity: number;
   readonly holdUsed: number;
@@ -232,6 +234,13 @@ export interface GameSnapshot {
   readonly epoch: number;
   readonly notice: string | undefined;
   /**
+   * Whether the notice is something the world said, and not something it
+   * declined to do. A dividend, a posting and a patrol's scan all share the
+   * line a refusal uses, and used to be set under its heading: "Refused. KSC
+   * paid a dividend of 120 marks."
+   */
+  readonly noticeIsNews: boolean;
+  /**
    * The system the captain has plotted for, if any. Held here rather than in
    * the chart so it survives closing the chart, and so J has somewhere to go.
    */
@@ -306,6 +315,8 @@ export class GameClient {
   private account: StoredAccount | undefined;
   private epoch = 0;
   private notice: string | undefined;
+  /** The text `notice` was set to when the world, and not a refusal, set it. */
+  private news: string | undefined;
   /** Where the captain means to go next, cleared once they arrive. */
   private course: string | undefined;
   private staple: StapleState | undefined;
@@ -408,6 +419,12 @@ export class GameClient {
     void this.transferTo(next.system);
   }
 
+  /** Put something the world said on the notice line. */
+  private announce(text: string): void {
+    this.notice = text;
+    this.news = text;
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     listener(this.snapshot());
@@ -425,6 +442,7 @@ export class GameClient {
       account: this.account,
       epoch: this.epoch,
       notice: this.notice,
+      noticeIsNews: this.notice !== undefined && this.notice === this.news,
       course: this.course,
       staple: this.staple,
       yard: this.yard,
@@ -760,7 +778,7 @@ export class GameClient {
       // Money that arrived while the captain was doing something else, so
       // the notice line says which company and the chime says that
       // something happened at all.
-      this.notice = `${paid.ticker} paid a dividend of ${paid.marks.toLocaleString()} marks.`;
+      this.announce(`${paid.ticker} paid a dividend of ${paid.marks.toLocaleString()} marks.`);
       playNotice('dividend');
       this.emit();
     });
@@ -775,10 +793,23 @@ export class GameClient {
       // the feedback table asks for by name.
       playNotice('posted');
       // The Court's own words, from spec section 19.
-      this.notice =
+      this.announce(
         `The Prize Court has posted you. Composition is set at ` +
-        `${event.composition.toLocaleString()} marks, payable at any berth that will still have you.`;
+          `${event.composition.toLocaleString()} marks, payable at any berth that will still have you.`,
+      );
       this.emit();
+    });
+
+    room.onMessage('scanned', (payload) => {
+      // A patrol's scan, a lapsed letter, a party put aboard: the server has
+      // always sent the words and nothing ever showed them, so a captain
+      // whose hold was emptied by a patrol found out from the hold.
+      const line = payload as { kind?: string; text?: string };
+      if (line.text !== undefined && line.text !== '') {
+        this.announce(line.text);
+        if (line.kind === 'seized' || line.kind === 'letter-lapsed') playNotice('refused');
+        this.emit();
+      }
     });
 
     // Anything this class does not handle itself is a presentation broadcast
@@ -794,6 +825,7 @@ export class GameClient {
       'chat',
       'chat-backlog',
       'posted',
+      'scanned',
       'market',
       'yard',
       'survey',

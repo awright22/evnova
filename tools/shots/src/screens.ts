@@ -1171,7 +1171,7 @@ export const SCREENS: readonly Screen[] = [
   {
     name: 'jump-spool',
     description: 'Spooling for a lane: the travel banner filling while the hull holds course.',
-    path: '/?callsign=Lane%20Bound',
+    path: '/?callsign=Lane%20Bound&harness=1',
     settle: '.hud',
     settleMs: 900,
     bots: 2,
@@ -1182,8 +1182,22 @@ export const SCREENS: readonly Screen[] = [
       // Enter spools for the selected system and closes the chart.
       await page.keyboard.press('Enter');
       await page.waitForSelector('.hud__travel--spooling', { timeout: 20_000 });
-      // Partway through the spool, so the bar reads as a wait with an end.
-      await page.waitForTimeout(1800);
+      // Partway through the spool, so the bar reads as a wait with an end and
+      // the ring has begun to close. By the server's progress and not by a
+      // timer: on a slow box a timer photographed the far system, with the
+      // jump already over, under this screen's name.
+      await page.waitForFunction(
+        () => {
+          const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
+          const own = harness?.room.state.ships.get(harness.room.sessionId);
+          return own !== undefined && own.jumpProgress >= 0.4;
+        },
+        undefined,
+        { timeout: 20_000, polling: 30 },
+      );
+      if ((await page.$('.hud__travel--spooling')) === null) {
+        throw new Error('jump-spool: the spool was over before it could be photographed');
+      }
     },
   },
   {

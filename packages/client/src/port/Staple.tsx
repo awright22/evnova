@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
+import { CHARTER_NAMES, type Charter } from '@marque/shared';
 
 import type { StapleState } from '../game/GameClient.ts';
 import { Stamp } from '../seal/Stamp.tsx';
@@ -21,6 +22,9 @@ export interface StapleProps {
   onTrade: (side: 'buy' | 'sell', commodity: string, units: number) => void;
   onClose: () => void;
 }
+
+/** A charter's name where it starts a line: "the Thirty" is "The Thirty" there. */
+const capitalised = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
 
 /** Sizes a captain actually trades in, rather than a free-text box. */
 const LOTS = [1, 10, 50] as const;
@@ -139,6 +143,22 @@ export function Staple({
                   <span className="staple__good-stack">
                     <span className="staple__name">{row.name}</span>
                     <span className="micro">{row.tier}</span>
+                    {/*
+                      A monopoly good is sold to anybody and seized from
+                      nearly everybody, and the counter is the only place a
+                      captain can be told so before it costs them a hold.
+                    */}
+                    {row.monopoly && (
+                      <span
+                        className={`micro staple__monopoly${row.monopoly.licensed ? '' : ' staple__monopoly--unlicensed'}`}
+                      >
+                        {capitalised(CHARTER_NAMES[row.monopoly.holder as Charter] ?? row.monopoly.holder)}
+                        &rsquo;s monopoly &middot;{' '}
+                        {row.monopoly.licensed
+                          ? 'yours to carry'
+                          : 'seized by patrols in the Home Roads'}
+                      </span>
+                    )}
                   </span>
                 </th>
                 <td className="staple__num data">{row.ask.toLocaleString()}</td>

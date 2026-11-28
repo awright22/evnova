@@ -298,6 +298,51 @@ describe('the Staple', () => {
     expect(stepped).toBeGreaterThan(start);
   });
 
+  it('drifts as far in ten-second ticks as it does in one step', () => {
+    // The world's own cadence. A berth making 48 an hour makes an eighth of
+    // a unit in ten seconds, and stock is a whole number: rounded off each
+    // tick, six hours of ticks moved nothing at all, and every check of the
+    // economy ran on an accelerated clock and never saw it.
+    //
+    // Thirty-second ticks here, to keep the test short: the fastest line in
+    // the data makes 48 an hour, which is 0.4 of a unit in thirty seconds
+    // and still rounds to nothing, so this fails the same way ten would.
+    const TICK = 30 / 3600;
+    const TICKS = 2 * 120;
+    const every = (m: Market): Map<string, number> => {
+      const out = new Map<string, number>();
+      for (const system of systems.values()) {
+        for (const port of system.ports) {
+          if (!port.services.includes('staple')) continue;
+          for (const commodity of commodities.values()) {
+            out.set(`${port.id}:${commodity.id}`, m.pileOf(port, commodity).stock);
+          }
+        }
+      }
+      return out;
+    };
+
+    const before = every(market);
+    for (let i = 0; i < TICKS; i++) market.drift(TICK, i);
+    const ticked = every(market);
+
+    const other = new Market(openStore(':memory:'), ledger);
+    other.drift(TICK * TICKS, 1);
+    const stepped = every(other);
+
+    let changed = 0;
+    for (const [key, stock] of ticked) {
+      if (stock !== before.get(key)) changed++;
+      // Not to the unit: a line throttled by a short input reads its supply
+      // at the start of each interval, and many short intervals see the
+      // shelf refill where one long one does not. Within a tenth, or five.
+      const whole = stepped.get(key)!;
+      expect(Math.abs(stock - whole), key).toBeLessThanOrEqual(Math.max(5, Math.abs(whole) * 0.1));
+    }
+    // The galaxy has hundreds of lines that make or eat something.
+    expect(changed).toBeGreaterThan(50);
+  }, 30_000);
+
   it('never drifts a berth past its capacity or below nothing', () => {
     const port = berth('ballast');
     const ore = commodities.get('ore')!;

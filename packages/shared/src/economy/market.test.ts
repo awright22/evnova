@@ -4,6 +4,8 @@ import { content } from '../content/load.ts';
 import type { CommodityDef, PortDef } from '../content/schema.ts';
 import {
   capacityFor,
+  driftStock,
+  driftWhole,
   inputsFor,
   netRate,
   openingPile,
@@ -322,5 +324,50 @@ describe('production chains', () => {
     for (const id of eaten) {
       expect(madeSomewhere.has(id), `nothing in the Reach makes ${id}`).toBe(true);
     }
+  });
+});
+
+describe('driftWhole', () => {
+  const pile = { stock: 100, target: 200, capacity: 400 };
+
+  it('moves nothing in one short tick and keeps what it owes', () => {
+    const next = driftWhole(pile, 48, 10 / 3600, 0);
+    expect(next.stock).toBe(100);
+    expect(next.carry).toBeCloseTo(48 * (10 / 3600), 9);
+  });
+
+  it('arrives where one long step does, at any tick length', () => {
+    for (const rate of [3, 7, 12, 48, -5, -31]) {
+      for (const ticks of [6, 360, 3600]) {
+        let stock = pile.stock;
+        let carry = 0;
+        for (let i = 0; i < ticks; i++) {
+          const next = driftWhole({ ...pile, stock }, rate, 1 / ticks, carry);
+          stock = next.stock;
+          carry = next.carry;
+        }
+        expect(stock, `${rate} an hour in ${ticks} ticks`).toBe(pile.stock + rate);
+      }
+    }
+  });
+
+  it('is the old rounding for a single step from nothing owed', () => {
+    for (const [rate, hours] of [[48, 0.4], [3, 2.5], [-12, 0.3], [5, 0.1]] as const) {
+      expect(driftWhole(pile, rate, hours, 0).stock).toBe(Math.round(driftStock(pile, rate, hours)));
+    }
+  });
+
+  it('does not owe a berth what it could not hold or did not have', () => {
+    const full = driftWhole({ ...pile, stock: 399 }, 48, 1, 0);
+    expect(full.stock).toBe(400);
+    expect(full.carry).toBe(0);
+
+    const bare = driftWhole({ ...pile, stock: 2 }, -48, 1, 0);
+    expect(bare.stock).toBe(0);
+    expect(bare.carry).toBe(0);
+  });
+
+  it('leaves everything as it was over no time', () => {
+    expect(driftWhole(pile, 48, 0, 0.3)).toEqual({ stock: 100, carry: 0.3 });
   });
 });
