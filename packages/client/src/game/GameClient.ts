@@ -80,6 +80,9 @@ const EMPTY_PURSE: Purse = {
   landedPort: '',
 };
 
+/** The least time a lane holds a hull, in milliseconds: long enough to be seen. */
+const LANE_MS = 700;
+
 export type GameMode =
   | { kind: 'connecting' }
   | { kind: 'register'; message: string | undefined }
@@ -400,8 +403,8 @@ export class GameClient {
       return;
     }
 
-    this.mode = { kind: 'jumping', to: next.system };
-    this.emit();
+    // Woken at a berth in another system. Not a lane: nothing spooled and
+    // nothing was flown, so it is the link opening and not the lane's view.
     void this.transferTo(next.system);
   }
 
@@ -489,6 +492,10 @@ export class GameClient {
       // The chart is not fatal: the captain can still fly, just not plan.
       this.chart = undefined;
     }
+    // Let go of while the chart was on its way. Nothing after this may run:
+    // opening an account for a client nobody holds would take the callsign
+    // from the one that replaced it.
+    if (this.disposed) return;
 
     if (!this.account && this.autoCallsign !== undefined) {
       try {
@@ -498,6 +505,7 @@ export class GameClient {
         });
         saveAccount(opened);
         this.account = opened;
+        if (this.disposed) return;
       } catch {
         // Fall through to the Register: a refused auto-open is not special,
         // and the screen it lands on says why better than a console line.
@@ -549,8 +557,12 @@ export class GameClient {
   private async join(systemId?: string): Promise<void> {
     if (this.disposed) return;
 
-    this.mode = { kind: 'connecting' };
-    this.emit();
+    // A lane is its own kind of waiting with its own view, and keeps it
+    // until the far room has the hull.
+    if (this.mode.kind !== 'jumping') {
+      this.mode = { kind: 'connecting' };
+      this.emit();
+    }
 
     try {
       const destination = systemId ?? (await this.whereAmI());
@@ -619,7 +631,7 @@ export class GameClient {
       }
       this.mode = { kind: 'jumping', to: event.system };
       this.emit();
-      void this.transferTo(event.system);
+      void this.transferTo(event.system, LANE_MS);
     });
 
     room.onMessage('jump-failed', (payload) => {
@@ -872,10 +884,25 @@ export class GameClient {
     return this.requestOk('spar', { against });
   }
 
-  private async transferTo(systemId: string): Promise<void> {
+  /**
+   * Leave this room for the one a system runs in.
+   *
+   * `holdMs` is the least time the crossing takes. A jump is a beat of the
+   * game and not a loading screen: on a fast link the far room answers in a
+   * few frames, which would show the lane as a flicker. The hull is in
+   * neither room while it is held, so nothing can happen to it there.
+   */
+  private async transferTo(systemId: string, holdMs = 0): Promise<void> {
     const previous = this.room;
     this.room = undefined;
+    // Between rooms there is no sky to show. A lane has its own view; any
+    // other crossing is the link opening.
+    if (this.mode.kind !== 'jumping') this.mode = { kind: 'connecting' };
     this.emit();
+
+    const held = holdMs > 0
+      ? new Promise<void>((resolve) => setTimeout(resolve, holdMs))
+      : Promise.resolve();
 
     try {
       await previous?.leave();
@@ -883,6 +910,7 @@ export class GameClient {
       // Already gone.
     }
 
+    await held;
     await this.join(systemId);
   }
 

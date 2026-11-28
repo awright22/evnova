@@ -49,6 +49,9 @@ import {
   type Settings as SettingsState,
 } from './shell/settings.ts';
 import { RangeBanner } from './flight/RangeBanner.tsx';
+import { Lane, LanePage } from './flight/lane/Lane.tsx';
+import { lastHullTaken } from './flight/lane/taken.ts';
+import { nebulaFor } from './flight/palette.ts';
 import { HullSheet } from './flight/HullSheet.tsx';
 import { WorldSheet } from './flight/WorldSheet.tsx';
 import { BUILD_VERSION, SERVER_URL } from './net/connection.ts';
@@ -76,6 +79,9 @@ export function App(): React.JSX.Element {
     () => new URLSearchParams(window.location.search).get('worlds') === 'sheet',
     [],
   );
+
+  // And a lane on its own, which in play is on the glass for under a second.
+  const lanePage = useMemo(() => new URLSearchParams(window.location.search).get('lane'), []);
 
   // Settings are applied before anything renders, so a captain who has
   // scaled the interface up never sees one frame of it small.
@@ -106,6 +112,7 @@ export function App(): React.JSX.Element {
 
   if (hullSheet) return <HullSheet />;
   if (worldSheet) return <WorldSheet />;
+  if (lanePage !== null) return <LanePage to={lanePage} />;
 
   if (admin) {
     // The server's HTTP origin, not the socket's: the admin page is three
@@ -136,6 +143,18 @@ export function App(): React.JSX.Element {
   return <Game settings={settings} onSettings={change} />;
 }
 
+/**
+ * The game, once there is a client to play it through.
+ *
+ * The client is made when this mounts and let go when it unmounts, and it is
+ * made in the effect rather than beside it. A client that has been disposed
+ * stays disposed — it has left its room and will not join another — and in
+ * development React mounts every component twice to prove that nothing
+ * depends on being mounted once. Made outside the effect, the second mount
+ * was handed the client the first had already disposed, so a captain who
+ * filed for a ticket on `pnpm dev` was left standing at the Register with
+ * nothing behind the button. Each mount now has a client of its own.
+ */
 function Game({
   settings,
   onSettings,
@@ -143,15 +162,36 @@ function Game({
   readonly settings: SettingsState;
   onSettings: (next: SettingsState) => void;
 }): React.JSX.Element {
-  const client = useMemo(() => {
+  const [client, setClient] = useState<GameClient | undefined>(undefined);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    return new GameClient(
+    const made = new GameClient(
       SERVER_URL,
       params.get('draught') ?? undefined,
       params.get('callsign') ?? undefined,
     );
+    setClient(made);
+    void made.start();
+    return () => {
+      made.dispose();
+      setClient(undefined);
+    };
   }, []);
 
+  if (!client) return <Waiting heading="Opening the link." detail={SERVER_URL} />;
+  return <Sky client={client} settings={settings} onSettings={onSettings} />;
+}
+
+function Sky({
+  client,
+  settings,
+  onSettings,
+}: {
+  readonly client: GameClient;
+  readonly settings: SettingsState;
+  onSettings: (next: SettingsState) => void;
+}): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => client.snapshot());
   const [chartOpen, setChartOpen] = useState(false);
   const [chat, setChat] = useState<readonly ChatLine[]>([]);
@@ -209,15 +249,22 @@ function Game({
   useEffect(() => {
     const unsubscribe = client.subscribe(setSnapshot);
     const unsubscribeChat = client.subscribeChat(setChat);
-    void client.start();
     return () => {
       unsubscribe();
       unsubscribeChat();
-      client.dispose();
     };
   }, [client]);
 
   const { mode, purse, chart } = snapshot;
+
+  // Where the captain was standing before this, which is how a sky opens:
+  // out of a lane, off a berth, or onto the link. Read while rendering and
+  // moved on afterwards, so the render that first shows a sky still sees
+  // where it came from.
+  const cameFrom = useRef(mode.kind);
+  useEffect(() => {
+    cameFrom.current = mode.kind;
+  }, [mode.kind]);
 
   // A refusal is a sound of its own, flat and short, so a captain who is
   // not reading the notice line still knows the Staple declined. One per
@@ -385,8 +432,17 @@ function Game({
     case 'connecting':
       return <Waiting heading="Opening the link." detail={SERVER_URL} />;
 
-    case 'jumping':
-      return <Waiting heading="In the lane." detail={`Arriving at ${mode.to}`} />;
+    case 'jumping': {
+      const bound = chart?.byId.get(mode.to);
+      return (
+        <Lane
+          to={mode.to}
+          name={bound?.name ?? mode.to}
+          hue={nebulaFor(bound?.region ?? 'home-roads')}
+          hull={lastHullTaken()}
+        />
+      );
+    }
 
     case 'port': {
       const system = chart?.byId.get(snapshot.systemId || purse.system);
@@ -637,6 +693,13 @@ function Game({
               // it. Nobody is flying while the settings are open, and it is
               // the honest alternative to a repaint path used twice a year.
               key={`${snapshot.epoch}:${settings.palette}:${settings.quality}`}
+              entry={
+                cameFrom.current === 'jumping'
+                  ? 'arrival'
+                  : cameFrom.current === 'port'
+                    ? 'launch'
+                    : 'link'
+              }
               room={snapshot.room}
               purse={purse}
               notice={snapshot.notice}
