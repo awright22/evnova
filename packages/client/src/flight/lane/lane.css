@@ -1,0 +1,79 @@
+/** The lane view. Tokens only: no literal colours or durations. */
+
+.lane {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--void);
+}
+
+.lane__sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lane__hull {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+/*
+ * Where the spool's prompt stood a moment ago, so the eye that was reading
+ * the drive's progress is already on the name of where it leads.
+ */
+.lane__caption {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-6) + var(--space-3));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-0-5);
+  min-width: 232px;
+  padding: var(--space-1) var(--space-2);
+  border-color: var(--amber-dim);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+}
+
+.lane__name {
+  font-family: var(--font-condensed);
+  font-size: var(--size-h3);
+  line-height: var(--leading-h3);
+  font-weight: 600;
+  letter-spacing: var(--track-h3);
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+/*
+ * The flight view left on white. The lane opens under the same white and it
+ * clears, so the cut between the two screens is not seen.
+ */
+.lane__release {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--text-primary);
+  opacity: 0;
+  animation: lane-release 260ms var(--ease-exit) both;
+}
+
+.lane--still .lane__release {
+  background: var(--void);
+  animation-duration: 160ms;
+  animation-timing-function: linear;
+}
+
+@keyframes lane-release {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

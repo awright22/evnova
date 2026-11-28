@@ -7,7 +7,7 @@
  */
 
 import { Application } from 'pixi.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOARDING_RANGE,
   BOARDING_SPEED,
@@ -37,6 +37,7 @@ import { EngineSound } from '../audio/engine.ts';
 import { flightAudio, type FlightAudio } from '../audio/flight.ts';
 import { isRegion, startMusic, type Music } from '../audio/music.ts';
 import { Hud, type HudReadout } from '../hud/Hud.tsx';
+import { BearingRing, type Bearing } from '../hud/bearings.ts';
 import { drawRadar, type RadarContact } from '../hud/radar.ts';
 import { Session } from '../net/session.ts';
 import { KeyboardInput } from './input.ts';
@@ -44,6 +45,7 @@ import { GamepadInput, asked, mergeIntents } from './gamepad.ts';
 import { palette } from './palette.ts';
 import { HullBook } from './hulls.ts';
 import { Effects } from './effects.ts';
+import { hullTaken } from './lane/taken.ts';
 import {
   Scene,
   type BeamFrame,
@@ -106,6 +108,11 @@ export interface FlightViewProps {
    * is low enough that a captain can burn and stop between two of them.
    */
   onUnderWay?: () => void;
+  /**
+   * How the captain came to be in this sky, which is how the view opens:
+   * out of a lane, off a berth, or onto the link for the first time.
+   */
+  readonly entry?: 'arrival' | 'launch' | 'link';
 }
 
 export function FlightView({
@@ -124,8 +131,20 @@ export function FlightView({
   convoy,
   bindings,
   onUnderWay,
+  entry = 'link',
 }: FlightViewProps): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  /** Drawn over the sky by the frame loop: a lane's whiteout, a berth's iris. */
+  const veilRef = useRef<HTMLDivElement | null>(null);
+  /** Where the bearings are hung: chevrons toward what is off the glass. */
+  const bearingsRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * How this view opens, settled when it does: the shell's idea of where the
+   * captain came from moves on as soon as they are here, and the opening must
+   * not start again when it does. With motion held back there is no white
+   * and no iris, only the sky coming up.
+   */
+  const opening = useMemo(() => (motionIsReduced() && entry !== 'link' ? 'still' : entry), []);
   const radarRef = useRef<HTMLCanvasElement | null>(null);
   const readoutRef = useRef<HudReadout>({
     speed: 0,
@@ -232,6 +251,7 @@ export function FlightView({
     let disposed = false;
     let app: Application | undefined;
     let scene: Scene | undefined;
+    let bearings: BearingRing | undefined;
     let session: Session | undefined;
     let keyboard: KeyboardInput | undefined;
     // One pad reader for the view. It asks the browser each frame rather
@@ -308,6 +328,8 @@ export function FlightView({
       const reducedMotion = motionIsReduced();
       scene = new Scene(app.renderer, system, blueprints, modules, reducedMotion);
       scene.resize(app.screen.width, app.screen.height);
+      if (entry === 'launch') scene.launchedFromBerth();
+      bearings = bearingsRef.current ? new BearingRing(bearingsRef.current) : undefined;
       app.stage.addChild(scene.root);
 
       keyboard = new KeyboardInput(window, bindingsRef.current);
@@ -569,6 +591,9 @@ export function FlightView({
             paint: view.paint,
             isTarget: view.isTarget,
             writtenOff: view.writtenOff,
+            landingAt: view.landingAt,
+            landing: view.landingProgress,
+            spool: view.jumpProgress,
           };
           frames.push(shipFrame);
           contacts.push({
@@ -822,6 +847,26 @@ export function FlightView({
           readout.course = liveRef.current.courseName ?? '';
           readout.spoolProgress = own?.jumpProgress ?? 0;
           readout.landingProgress = own?.landingProgress ?? 0;
+
+          // The two ways out of a sky, drawn: a lane taking hold and letting
+          // go, and a berth closing in. Both are the server's progress; the
+          // scene and the veil only make them something to watch.
+          const spool = spoolingTo !== '' ? (own?.jumpProgress ?? 0) : 0;
+          const approach = own?.landingProgress ?? 0;
+          scene.setTravel(spool, approach);
+          if (spool > 0) {
+            // Word for the lane view, which opens after this one has gone.
+            const bp = blueprints.get(self.blueprint);
+            const chosen = (own?.paint ?? '').split(' ').filter((hex) => hex !== '');
+            if (bp) {
+              hullTaken({
+                blueprint: bp,
+                dress: { kind: 'captain', paint: chosen.length === 2 ? chosen : bp.paint },
+                heading: self.angle,
+              });
+            }
+          }
+          drawVeil(veilRef.current, hostRef.current, spool, approach, self.angle, reducedMotion);
           readout.berth =
             nearestBerth && nearestBerth.distance <= LANDING_RANGE
               ? {
@@ -882,6 +927,40 @@ export function FlightView({
 
           const radar = radarRef.current;
           if (radar) drawRadar(radar, self.x, self.y, self.angle, contacts, system);
+
+          // Which way everything worth steering for lies, when it is out of
+          // sight: the berths, the mark, and anybody sailing with us.
+          if (bearings) {
+            const towards: Bearing[] = [];
+            if (!readout.wreck) {
+              for (const port of system.ports) {
+                const distance = Math.max(0, Math.hypot(port.x - self.x, port.y - self.y) - port.radius);
+                towards.push({
+                  id: `berth:${port.id}`,
+                  name: port.name,
+                  x: port.x,
+                  y: port.y,
+                  distance,
+                  radius: port.radius,
+                  tone: port.id === nearestBerth?.id ? 'nearest' : 'berth',
+                });
+              }
+              for (const other of frames) {
+                if (other.isSelf || other.writtenOff) continue;
+                const sailing = convoyRef.current.has(other.callsign);
+                if (!other.isTarget && !sailing) continue;
+                towards.push({
+                  id: `hull:${other.id}`,
+                  name: other.callsign,
+                  x: other.x,
+                  y: other.y,
+                  distance: Math.hypot(other.x - self.x, other.y - self.y),
+                  tone: other.isTarget ? (other.hostile ? 'hostile' : 'mark') : 'convoy',
+                });
+              }
+            }
+            bearings.update(towards, scene.glass);
+          }
         }
 
         frame = requestAnimationFrame(loop);
@@ -955,6 +1034,7 @@ export function FlightView({
       // The mix is the session's, not this view's: closing it here would
       // silence every screen a captain walks to next.
       scene?.destroy();
+      bearings?.destroy();
       session?.destroy();
       app?.destroy(true, { children: true });
     };
@@ -963,6 +1043,7 @@ export function FlightView({
   return (
     <div className="flight">
       <div ref={hostRef} className="flight__canvas" />
+      <div ref={bearingsRef} className="bearings" aria-hidden="true" />
       {writtenOff && (
         <WrittenOffPanel
           event={writtenOff}
@@ -982,8 +1063,72 @@ export function FlightView({
           <p>{failure}</p>
         </div>
       )}
+      {/*
+        Over the instruments as well as the sky: a lane takes the whole
+        glass, and the view that follows it has no instruments on it.
+      */}
+      <div ref={veilRef} className="flight__veil" aria-hidden="true" />
+      <div className={`flight__entry flight__entry--${opening}`} aria-hidden="true" />
     </div>
   );
+}
+
+/** The share of a spool after which the lane lets go: the stretch and the whiteout. */
+const RELEASE_FROM = 0.9;
+/** The share of an approach after which the iris starts to close. */
+const IRIS_FROM = 0.3;
+
+/**
+ * Draw the veil over the sky for this frame.
+ *
+ * Leaving by a lane: over the last tenth of the spool the scene is drawn out
+ * along the way the hull points and goes to white, which is where the lane
+ * view picks it up. Coming alongside: an iris closes on the hull as the
+ * approach runs out, and the berth opens in its place. Under reduced motion
+ * neither the stretch nor the iris moves; each is a plain fade.
+ *
+ * Written straight to the elements rather than through React: it changes
+ * every frame, and the frame loop is not a render.
+ */
+function drawVeil(
+  veil: HTMLDivElement | null,
+  host: HTMLDivElement | null,
+  spool: number,
+  approach: number,
+  heading: number,
+  reducedMotion: boolean,
+): void {
+  if (!veil || !host) return;
+  const smooth = (t: number): number => {
+    const c = Math.min(1, Math.max(0, t));
+    return c * c * (3 - 2 * c);
+  };
+
+  const release = smooth((spool - RELEASE_FROM) / (1 - RELEASE_FROM));
+  if (release > 0) {
+    veil.style.background = 'var(--text-primary)';
+    veil.style.opacity = String(release);
+    host.style.transform = reducedMotion
+      ? ''
+      : `rotate(${heading}rad) scale(${1 + 2.2 * release * release}, ${1 - 0.3 * release}) rotate(${-heading}rad)`;
+    return;
+  }
+  if (host.style.transform !== '') host.style.transform = '';
+
+  const closing = smooth((approach - IRIS_FROM) / (1 - IRIS_FROM));
+  if (closing > 0) {
+    if (reducedMotion) {
+      veil.style.background = 'var(--void)';
+      veil.style.opacity = String(closing);
+    } else {
+      const reach = Math.hypot(veil.clientWidth, veil.clientHeight) / 2;
+      const radius = (1 - closing) * reach;
+      veil.style.background = `radial-gradient(circle at 50% 50%, transparent ${radius}px, var(--void) ${radius + 70}px)`;
+      veil.style.opacity = '1';
+    }
+    return;
+  }
+  if (veil.style.opacity !== '0') veil.style.opacity = '0';
 }
 
 /** How close the hull must be to scoop, matching the server's own check. */

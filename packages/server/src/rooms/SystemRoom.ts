@@ -678,12 +678,15 @@ export class SystemRoom extends Room<{
       const port = this.system?.ports.find((candidate) => candidate.id === pilot.landedPortId);
       pilot.landedPortId = undefined;
 
-      // Launch clear of the berth, pointed away from it.
+      // Launch just clear of the berth's world, pointed away from it: close
+      // enough that the world fills a corner of the glass as the hull comes
+      // up off it, and well inside the roads, so a captain who launched by
+      // mistake can go straight back.
       if (port) {
         const rng = new Rng(`${this.roomId}:${client.sessionId}:${this.clock.elapsedTime}`);
         const bearing = rng.range(-Math.PI, Math.PI);
-        pilot.x = port.x + Math.cos(bearing) * (port.radius + LANDING_RANGE * 0.7);
-        pilot.y = port.y + Math.sin(bearing) * (port.radius + LANDING_RANGE * 0.7);
+        pilot.x = port.x + Math.cos(bearing) * (port.radius + LANDING_RANGE * 0.5);
+        pilot.y = port.y + Math.sin(bearing) * (port.radius + LANDING_RANGE * 0.5);
         pilot.angle = bearing;
       }
       world().pilots.touch(pilot.accountId);
@@ -2716,12 +2719,16 @@ export class SystemRoom extends Room<{
       }
       pilot.propellant -= cost;
       pilot.systemId = destination;
-      // Arrive at the edge of the destination, on the bearing of travel.
-      const bearing = Math.atan2(ship.y, ship.x);
+      // Arrive at the edge of the destination on the heading the hull jumped
+      // on: out of the far side of the sky and still pointing where it was
+      // pointing, which is inward. A captain chooses where they come in by
+      // where they point, and the lane's view, which shows the hull holding
+      // that heading, agrees with the sky on either side of it.
+      const heading = ship.angle;
       const edge = (content().systems.get(destination)?.radius ?? 30000) * 0.82;
-      pilot.x = Math.cos(bearing) * edge;
-      pilot.y = Math.sin(bearing) * edge;
-      pilot.angle = Math.atan2(-pilot.y, -pilot.x);
+      pilot.x = -Math.cos(heading) * edge;
+      pilot.y = -Math.sin(heading) * edge;
+      pilot.angle = heading;
       pilot.moduleHp = [...runtime.hp];
       pilot.shield = ship.shield;
       pilot.ammo = runtime.ammo;

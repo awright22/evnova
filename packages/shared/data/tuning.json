@@ -220,8 +220,8 @@
     }
   },
   "world": {
-    "$comment": "spawnStandoff is how far off a berth a captain who has never flown, or who has just been written off, is set down: short enough that the berth is on screen and the landing prompt is already up, so the first thing a new captain sees is where they are. The Unlettered hold further out, in open space between the berths, and scatter about their anchor. Where a hull arrives from a lane comes from the system's own radius, not from here.",
-    "spawnStandoff": 300,
+    "$comment": "spawnStandoff is how far off a berth's surface a captain who has never flown, or who has just been written off, is set down: inside the landing range (110, in the protocol), so the world fills a corner of the glass and the landing prompt is already up, and the first thing a new captain sees is where they are. It was 300, which at an ordinary window put the world off the screen altogether. Company freighters start at the same distance and patrols at twice it, so traffic is seen leaving a berth. The Unlettered hold further out, in open space between the berths, and scatter about their anchor. Where a hull arrives from a lane comes from the system's own radius, not from here.",
+    "spawnStandoff": 55,
     "raiderStandoff": 2600,
     "raiderScatter": 900,
     "patrolsBySecurity": {

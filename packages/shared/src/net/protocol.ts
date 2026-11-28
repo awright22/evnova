@@ -748,8 +748,17 @@ export const PROPELLANT_PER_TONNE = 0.06;
 /** Seconds of protection on arrival. */
 export const ARRIVAL_PROTECTION_SECONDS = 2;
 
-/** How close a hull must be to a berth to be taken alongside. */
-export const LANDING_RANGE = 420;
+/**
+ * How close a hull must be to a berth's world to be taken alongside, measured
+ * out from its surface.
+ *
+ * Close enough that the world is on the glass when it happens. At 420 a hull
+ * could be taken alongside from more than a screen away, in a sky with nothing
+ * in it, and was set down as far off again when it launched: the commonest
+ * thing a captain does had nothing to look at. The bots come to rest on the
+ * berth itself, so the distance costs them nothing.
+ */
+export const LANDING_RANGE = 110;
 
 /** And how slow. */
 export const LANDING_SPEED = 90;

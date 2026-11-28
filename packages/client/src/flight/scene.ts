@@ -10,6 +10,7 @@
 
 import { Container, Graphics, Sprite, type Renderer } from 'pixi.js';
 import {
+  LANDING_RANGE,
   PROJECTILE_KIND,
   Rng,
   clamp,
@@ -113,6 +114,30 @@ export interface ShipFrame {
   readonly paint: string;
   readonly isTarget: boolean;
   readonly writtenOff: boolean;
+  /** The berth taking it alongside, and how far along that is, 0..1. */
+  readonly landingAt: string;
+  readonly landing: number;
+  /** How far a spool for a lane has run, 0..1. */
+  readonly spool: number;
+}
+
+/**
+ * What the scene remembers about a hull from one frame to the next that the
+ * wire does not say: when it was first seen and where, so a hull that came up
+ * off a berth is drawn coming up, and where it was last, so one a lane has
+ * taken leaves a mark where it went.
+ */
+interface Sighting {
+  readonly atMs: number;
+  /** The berth it lifted from, while it is still on its way up. */
+  liftFrom: { readonly x: number; readonly y: number } | undefined;
+  x: number;
+  y: number;
+  angle: number;
+  spool: number;
+  /** How a hull on its way down or up is drawn this frame. */
+  scale: number;
+  alpha: number;
 }
 
 /** One nozzle's flame: an envelope, a hot core inside it, and the glow at the throat. */
@@ -218,6 +243,19 @@ const ARC_RADIUS_PX = 70.4;
 const ARC_CENTRE = -0.275;
 /** The atlas ring's own radius, in its pixels. */
 const RING_RADIUS_PX = 55;
+/** How fast space runs past at the top of a spool, in pixels a second, for the motes. */
+const WARP_STREAK = 9000;
+/** Dashes in a berth's roads. */
+const ROADS_DASHES = 96;
+/** How much smaller a hull is drawn when it is down on a berth's world. */
+const DESCENT_SHRINK = 0.52;
+/** Milliseconds a hull takes to come up off a berth. */
+const LIFT_MS = 900;
+/** A view's first moments, in which every hull in the sky is new to it. */
+const SETTLE_MS = 600;
+/** A hull that vanishes with its spool this far run was taken by its lane. */
+const LANE_TOOK_FROM = 0.85;
+
 /** How near a hull a round has to appear to be taken as that hull's, in world units. */
 const MUZZLE_REACH = 90;
 /** Motes of dust a second off a rock under a rig. */
@@ -257,6 +295,11 @@ export class Scene {
   /** Shields, above hulls: flares that ride with a hull but do not turn with it. */
   private readonly auraLayer = new Container();
   private effects: Effects | undefined;
+  /** How far the captain's own hull is through a jump's spool and a berth's approach, 0..1. */
+  private spool = 0;
+  private approach = 0;
+  private readonly sightings = new Map<string, Sighting>();
+  private launched = false;
   /** For what is only ever looked at: when a leak puffs, which way dust flies. */
   private readonly fxRng = new Rng('scene:fx');
   /** Beams draw over hulls and rounds, under the brackets and readouts. */
@@ -286,7 +329,9 @@ export class Scene {
    * side of the screen still costs fill if it is submitted, and the star's
    * corona is larger than the viewport.
    */
-  private readonly cullable: { node: Sprite; x: number; y: number; radius: number }[] = [];
+  private readonly cullable: { node: Container; x: number; y: number; radius: number }[] = [];
+  /** Each berth's roads, which light when the captain's hull is inside them. */
+  private readonly roads: { node: Graphics; x: number; y: number; reach: number }[] = [];
 
   private width = 1;
   private height = 1;
@@ -335,6 +380,16 @@ export class Scene {
   useEffects(effects: Effects): void {
     this.effects = effects;
     this.worldLayer.addChild(effects.view);
+  }
+
+  /**
+   * Where the captain's own hull is in a jump's spool and in a berth's
+   * approach, each 0..1. Both are the server's; the scene only draws them:
+   * the lane closing on the hull, and the camera leaning in.
+   */
+  setTravel(spool: number, approach: number): void {
+    this.spool = clamp(spool, 0, 1);
+    this.approach = clamp(approach, 0, 1);
   }
 
   /**
@@ -393,6 +448,22 @@ export class Scene {
       sprite.position.set(port.x * PX_PER_UNIT, port.y * PX_PER_UNIT);
       this.worldLayer.addChild(sprite);
       this.cullable.push({ node: sprite, x: port.x, y: port.y, radius: port.radius * look.extent });
+
+      // The roads: the ring a hull has to be inside to be taken alongside. A
+      // hairline of dashes round the world, there to be flown into rather
+      // than looked at, and the thing the ticket means by "inside the ring".
+      const reach = (port.radius + LANDING_RANGE) * PX_PER_UNIT;
+      const roads = new Graphics();
+      const step = (Math.PI * 2) / ROADS_DASHES;
+      for (let i = 0; i < ROADS_DASHES; i++) {
+        const from = i * step;
+        roads.moveTo(Math.cos(from) * reach, Math.sin(from) * reach).arc(0, 0, reach, from, from + step * 0.45);
+      }
+      roads.stroke({ width: 1, color: 0xffffff, alpha: 1 });
+      roads.position.set(port.x * PX_PER_UNIT, port.y * PX_PER_UNIT);
+      this.worldLayer.addChild(roads);
+      this.roads.push({ node: roads, x: port.x, y: port.y, reach: port.radius + LANDING_RANGE });
+      this.cullable.push({ node: roads, x: port.x, y: port.y, radius: port.radius + LANDING_RANGE });
     }
   }
 
@@ -520,12 +591,23 @@ export class Scene {
     this.elapsedMs += dtMs;
     const seen = new Set<string>();
 
+    // Where each hull is drawn, which for one going down to a berth or
+    // coming up off it is not where it is. Everything below draws from these.
+    const truly = frames;
+    const trulySelf = self;
+    frames = truly.map((frame) => this.staged(frame));
+    self = trulySelf ? frames[truly.indexOf(trulySelf)] : undefined;
+    this.forget(truly);
+
     for (const frame of frames) {
       const node = this.nodeFor(frame);
       if (!node) continue;
       seen.add(frame.id);
 
+      const sighting = this.sightings.get(frame.id);
       node.root.position.set(frame.x * PX_PER_UNIT, frame.y * PX_PER_UNIT);
+      node.root.scale.set(sighting?.scale ?? 1);
+      node.root.alpha = sighting?.alpha ?? 1;
       node.root.rotation = frame.angle;
       // The star is at the origin: light each hull from where it actually
       // lies, in the hull's own frame, so the highlight stays put as it turns.
@@ -555,7 +637,20 @@ export class Scene {
       this.camera.update(self.x, self.y, self.vx, self.vy, topSpeed, dtMs);
     }
 
-    const { x, y, zoom, shakeX, shakeY } = this.camera.state;
+    // The roads the hull is inside are the ones it can be taken alongside in.
+    const here = trulySelf;
+    const p = palette();
+    for (const roads of this.roads) {
+      const inside = here !== undefined && Math.hypot(here.x - roads.x, here.y - roads.y) <= roads.reach;
+      roads.node.tint = inside ? p.amber : p.rule;
+      roads.node.alpha = inside ? 0.55 : 0.8;
+    }
+
+    const { x, y, shakeX, shakeY } = this.camera.state;
+    // Leaning in: a little as the lane takes hold, more on the way down to a
+    // berth. A movement of the whole view, so not under reduced motion.
+    const lean = this.reducedMotion ? 1 : 1 + 0.07 * ease(this.spool) + 0.3 * ease(this.approach);
+    const zoom = this.camera.state.zoom * lean;
 
     // Cull world objects outside the view. Submitting the star's corona when
     // it is off screen costs more fill than everything else in the scene.
@@ -578,9 +673,10 @@ export class Scene {
       this.width,
       this.height,
       // The hull's own velocity, for the motes: what streaks past is the
-      // world, at the speed the captain is actually making.
-      (self?.vx ?? 0) * PX_PER_UNIT,
-      (self?.vy ?? 0) * PX_PER_UNIT,
+      // world, at the speed the captain is actually making — and, as a lane
+      // takes hold, space itself drawn out along the way the hull points.
+      (self?.vx ?? 0) * PX_PER_UNIT + Math.cos(self?.angle ?? 0) * this.spool * this.spool * WARP_STREAK,
+      (self?.vy ?? 0) * PX_PER_UNIT + Math.sin(self?.angle ?? 0) * this.spool * this.spool * WARP_STREAK,
     );
   }
 
@@ -1006,6 +1102,13 @@ export class Scene {
       }
     }
 
+    if (self && this.spool > 0) this.drawSpool(self, this.spool, true);
+    // Anybody else's lane is seen taking hold as well: a ring closing on a
+    // hull is the warning that it is about to be somewhere else.
+    for (const frame of frames) {
+      if (!frame.isSelf && frame.spool > 0 && !frame.writtenOff) this.drawSpool(frame, frame.spool, false);
+    }
+
     // Lead indicator: where to aim so a fixed gun's round and the mark meet.
     const mark = frames.find((f) => f.isTarget);
     if (self && mark && this.leadPointOf) {
@@ -1139,6 +1242,158 @@ export class Scene {
     });
   }
 
+  /**
+   * A hull as it is drawn this frame.
+   *
+   * Usually where it is. One being taken alongside is drawn going down: eased
+   * across to the middle of the berth's world, growing smaller, and gone into
+   * it at the end. One first seen beside a berth is drawn coming up the same
+   * way. The simulation's hull does neither — it sits where the captain left
+   * it until the berth has it — so this is the one place the picture and the
+   * position part company, for a couple of seconds and on purpose.
+   */
+  private staged(frame: ShipFrame): ShipFrame {
+    let sighting = this.sightings.get(frame.id);
+    if (!sighting) {
+      sighting = this.sight(frame);
+      this.sightings.set(frame.id, sighting);
+    }
+    sighting.x = frame.x;
+    sighting.y = frame.y;
+    sighting.angle = frame.angle;
+    sighting.spool = frame.spool;
+    sighting.scale = 1;
+    sighting.alpha = 1;
+
+    let toward: { readonly x: number; readonly y: number } | undefined;
+    let k = 0;
+    if (frame.landing > 0) {
+      toward = this.system.ports.find((port) => port.id === frame.landingAt);
+      k = ease(frame.landing);
+      // Somebody else's hull goes into the world; the captain's own has an
+      // iris closing on it and does not need to fade as well.
+      if (toward && !frame.isSelf) sighting.alpha = 1 - ease((frame.landing - 0.7) / 0.3);
+    } else if (sighting.liftFrom) {
+      const t = (this.elapsedMs - sighting.atMs) / LIFT_MS;
+      if (t >= 1) sighting.liftFrom = undefined;
+      else {
+        toward = sighting.liftFrom;
+        k = 1 - ease(t);
+        sighting.alpha = Math.min(1, t * 5);
+      }
+    }
+    if (!toward || k <= 0) return frame;
+
+    sighting.scale = 1 - DESCENT_SHRINK * k;
+    return { ...frame, x: frame.x + (toward.x - frame.x) * k, y: frame.y + (toward.y - frame.y) * k };
+  }
+
+  /** A hull seen for the first time: where it came from, and a lane's flash if it came by one. */
+  private sight(frame: ShipFrame): Sighting {
+    const berth = this.system.ports.find(
+      (port) => Math.hypot(port.x - frame.x, port.y - frame.y) <= port.radius + LANDING_RANGE,
+    );
+    // Every hull is new to a view that has just opened. Only the captain's
+    // own, off a berth, is known to have just come up.
+    const fresh = this.elapsedMs > SETTLE_MS;
+    const lifting = berth !== undefined && (fresh || (frame.isSelf && this.launched));
+    if (!berth && fresh && !frame.writtenOff) {
+      this.effects?.laneFlash(frame.x, frame.y, frame.angle, true);
+    }
+    return {
+      atMs: this.elapsedMs,
+      liftFrom: lifting ? { x: berth.x, y: berth.y } : undefined,
+      x: frame.x,
+      y: frame.y,
+      angle: frame.angle,
+      spool: frame.spool,
+      scale: 1,
+      alpha: 1,
+    };
+  }
+
+  /** Let go of hulls that are no longer in the sky, marking where a lane took one. */
+  private forget(present: readonly ShipFrame[]): void {
+    if (this.sightings.size === present.length) return;
+    const here = new Set(present.map((frame) => frame.id));
+    for (const [id, sighting] of this.sightings) {
+      if (here.has(id)) continue;
+      if (sighting.spool >= LANE_TOOK_FROM) {
+        this.effects?.laneFlash(sighting.x, sighting.y, sighting.angle, false);
+      }
+      this.sightings.delete(id);
+    }
+  }
+
+  /**
+   * What the glass is showing: the world point at its middle and how many
+   * pixels a world unit is there. For anything drawn over the sky from
+   * outside it, which has to agree with the sky about where things are.
+   */
+  get glass(): { x: number; y: number; scale: number; width: number; height: number } {
+    return {
+      x: this.camera.state.x,
+      y: this.camera.state.y,
+      scale: PX_PER_UNIT * this.worldLayer.scale.x,
+      width: this.width,
+      height: this.height,
+    };
+  }
+
+  /** The captain's own hull has just come off a berth, so it is drawn coming up. */
+  launchedFromBerth(): void {
+    this.launched = true;
+  }
+
+  /**
+   * A lane taking hold of the captain's hull: a ring that closes on it as
+   * the spool rises, ticks turning round the ring faster and faster, and
+   * streaks of light falling inward from every side. Drawn into the beams'
+   * additive layer, because it is light. Under reduced motion the ring holds
+   * its closing but nothing turns or falls.
+   */
+  private drawSpool(self: ShipFrame, t: number, own: boolean): void {
+    const p = palette();
+    const g = this.beamLayer;
+    const now = this.reducedMotion ? 0 : this.elapsedMs / 1000;
+    const cx = self.x * PX_PER_UNIT;
+    const cy = self.y * PX_PER_UNIT;
+    const node = this.ships.get(self.id);
+    const base = (node ? Math.max(node.art.lengthUnits, node.art.widthUnits) : 40) * 0.75 * PX_PER_UNIT;
+    const radius = base * (3.4 - 2.2 * ease(t));
+
+    g.circle(cx, cy, radius).stroke({ width: 1 + 1.5 * t, color: p.amber, alpha: 0.15 + 0.55 * t });
+    g.circle(cx, cy, radius * 1.18).stroke({ width: 1, color: p.amberDim, alpha: 0.1 + 0.25 * t });
+
+    const ticks = 16;
+    const turn = now * (0.4 + 2.4 * t);
+    for (let i = 0; i < ticks; i++) {
+      const bearing = turn + (i / ticks) * Math.PI * 2;
+      const cos = Math.cos(bearing);
+      const sin = Math.sin(bearing);
+      const inner = radius * 1.04;
+      const outer = radius * (1.09 + 0.07 * t);
+      g.moveTo(cx + cos * inner, cy + sin * inner).lineTo(cx + cos * outer, cy + sin * outer);
+    }
+    g.stroke({ width: 1, color: p.amberBright, alpha: 0.2 + 0.5 * t });
+
+    // The sky falling in on the hull is what the captain in it sees.
+    if (this.reducedMotion || !own) return;
+    const streaks = 30;
+    for (let i = 0; i < streaks; i++) {
+      // Fixed bearings, each falling inward on its own clock.
+      const bearing = ((i * 0.618034) % 1) * Math.PI * 2;
+      const phase = (i * 0.381966 + now * (0.35 + 1.6 * t)) % 1;
+      const far = radius * (1.3 + 2.6 * (1 - phase));
+      const near = Math.max(radius * 1.22, far - (18 + 130 * t) * (0.4 + 0.6 * phase));
+      const cos = Math.cos(bearing);
+      const sin = Math.sin(bearing);
+      g.moveTo(cx + cos * far, cy + sin * far)
+        .lineTo(cx + cos * near, cy + sin * near)
+        .stroke({ width: 1, color: p.amberBright, alpha: t * 0.6 * Math.sin(phase * Math.PI) });
+    }
+  }
+
   /** A struck shield's flare, falling away; nothing at all while it is merely up. */
   private drawShield(node: ShipNode, dtMs: number): void {
     if (node.shieldFlash <= 0) {
@@ -1229,6 +1484,11 @@ export class Scene {
     this.backdrop.destroy();
     this.root.destroy({ children: true });
   }
+}
+
+/** Smoothstep on 0..1: slow away, slow home. */
+function ease(t: number): number {
+  return t * t * (3 - 2 * t);
 }
 
 /** A number in 0..1 from an id, the same every time, for what should differ but not flicker. */

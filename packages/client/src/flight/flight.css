@@ -15,6 +15,82 @@
   display: block;
 }
 
+/*
+ * The veil: what the frame loop draws over the sky on the way out of it.
+ * A lane's whiteout or a berth's iris; nothing at all the rest of the time.
+ */
+.flight__veil {
+  position: absolute;
+  inset: 0;
+  /* Over the ticket's card and the chat as well as the instruments. */
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * How the view opens. Out of a lane it comes back from white; off a berth an
+ * iris opens from the hull; onto the link it comes up from the void.
+ */
+.flight__entry {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.flight__entry--arrival {
+  background: var(--text-primary);
+  animation: flight-arrive 320ms var(--ease-exit) both;
+}
+
+.flight__entry--launch {
+  --iris: 0px;
+  background: radial-gradient(circle at 50% 50%, transparent var(--iris), var(--void) calc(var(--iris) + 70px));
+  animation: flight-launch 420ms var(--ease-emphasis) both;
+}
+
+.flight__entry--link {
+  background: var(--void);
+  animation: flight-arrive 240ms var(--ease-standard) both;
+}
+
+@property --iris {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes flight-arrive {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes flight-launch {
+  from {
+    opacity: 1;
+    --iris: 0px;
+  }
+  99% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    --iris: 130vmax;
+  }
+}
+
+/* With motion held back nothing opens or flashes: the sky simply comes up. */
+.flight__entry--still {
+  background: var(--void);
+  animation: flight-arrive 160ms linear both;
+}
+
 .flight__failure {
   position: absolute;
   inset: auto var(--space-3) var(--space-3) var(--space-3);

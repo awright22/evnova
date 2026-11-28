@@ -139,6 +139,8 @@ interface HarnessWindow {
             callsign: string;
             patrol: boolean;
             moduleHp: readonly number[];
+            jumpProgress: number;
+            landingProgress: number;
           }
         >;
         asteroids: Map<string, { x: number; y: number; radius: number; left: number }>;
@@ -1041,11 +1043,16 @@ export const SCREENS: readonly Screen[] = [
   {
     name: 'title',
     description:
-      'The title: the name, the premise in a line, and the three doors. No art behind '
-      + 'it — the flight view is the art, and a title screen competing with it would lose.',
+      "The title: the name, the premise in a line and the three doors, on a sky from the "
+      + "game itself — the Bourse's world in the Home Roads, and a convoy under burn "
+      + 'crossing in front of it. Three layers, which drift at different rates.',
     path: '/',
-    settle: '.title__plate',
-    settleMs: 400,
+    // The picture arrives a layer at a time behind a plate that is up at
+    // once, so the plate is no sign that there is anything to photograph.
+    settle: '.title[data-scene="drawn"], .title[data-scene="failed"]',
+    settleTimeoutMs: 120_000,
+    settleMs: 1000,
+    act: requireTitle,
   },
   {
     name: 'settings',
@@ -1178,6 +1185,64 @@ export const SCREENS: readonly Screen[] = [
       // Partway through the spool, so the bar reads as a wait with an end.
       await page.waitForTimeout(1800);
     },
+  },
+  {
+    name: 'jump',
+    description:
+      'A jump, frame by frame, from the last of the spool: the ring closed on the hull and '
+      + 'the sky drawn out along the heading, the white as the lane takes it, the lane '
+      + 'itself with the hull steady in it, and the far sky coming back up out of white.',
+    path: '/?callsign=Lane%20Runner&harness=1',
+    settle: '.hud',
+    settleMs: 900,
+    act: async (page) => {
+      await page.keyboard.press('KeyM');
+      await page.waitForSelector('.chart', { timeout: 20_000 });
+      await page.waitForTimeout(400);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.hud__travel--spooling', { timeout: 20_000 });
+      // The frames start late in the spool and run on through the lane and
+      // out the far side. From the server's own progress and not from a
+      // timer: a capture is slow and uneven here, and a timer set for this
+      // box started the run after the jump was over.
+      await page.waitForFunction(
+        () => {
+          const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
+          const own = harness?.room.state.ships.get(harness.room.sessionId);
+          return own !== undefined && own.jumpProgress >= 0.7;
+        },
+        undefined,
+        { timeout: 20_000, polling: 30 },
+      );
+    },
+    // As fast as they can be taken: the whole thing is over in two seconds.
+    frames: { count: 10, everyMs: 0 },
+  },
+  {
+    name: 'lane',
+    description:
+      'The lane on its own: the sky drawn out along the heading in the colour of the '
+      + 'region ahead, the hull in the middle of it, and where it leads named where the '
+      + "spool's bar stood. In play this is on the glass for under a second.",
+    path: '/?lane=hallam&heading=-30&draught=fair-wear-and-tear',
+    settle: '.lane__hull canvas',
+    settleMs: 1300,
+    act: requireLane,
+  },
+  {
+    name: 'land',
+    description:
+      'Coming alongside, frame by frame: the camera leaning in on the berth, the iris '
+      + 'closing on the hull, and the berth opening behind it.',
+    path: '/?callsign=Coming%20Alongside',
+    settle: '.hud',
+    settleMs: 900,
+    act: async (page) => {
+      await page.waitForSelector('.hud__travel', { timeout: 20_000 });
+      await page.keyboard.press('KeyL');
+      await page.waitForSelector('.hud__travel--landing', { timeout: 20_000 });
+    },
+    frames: { count: 8, everyMs: 0 },
   },
   {
     name: 'port-hub',
@@ -1805,6 +1870,37 @@ async function requireDraught(page: Page, name: string): Promise<void> {
  * that a failure is photographed with its reason rather than timing out; the
  * capture still has to be refused.
  */
+/**
+ * The lane's working page shows a lane that exists, or says it cannot.
+ *
+ * It draws a notice in the lane's own frame when it is asked for a system
+ * that is not in the content, and a photograph of that notice would pass for
+ * a lane with nothing in it.
+ */
+async function requireLane(page: Page): Promise<void> {
+  const missing = await page.$('[data-lane-missing]');
+  if (missing) {
+    const asked = (await missing.getAttribute('data-lane-missing')) ?? '';
+    throw new Error(`lane: the working page has no system called "${asked}"`);
+  }
+  const hulls = await page.$$eval('.lane__hull canvas', (canvases) => canvases.length);
+  if (hulls === 0) throw new Error('lane: the working page settled with no hull in the lane');
+}
+
+/**
+ * The title's picture has all three of its layers, or the capture is refused.
+ *
+ * The title opens its doors whether or not the picture behind them drew, and
+ * goes without the convoy if the hull bakery is slow: right for a captain,
+ * and a photograph of a plate on an empty sky for a harness.
+ */
+async function requireTitle(page: Page): Promise<void> {
+  const state = await page.getAttribute('.title', 'data-scene');
+  if (state !== 'drawn') throw new Error(`title: the scene did not draw (it reports "${state ?? 'nothing'}")`);
+  const layers = await page.$$eval('.title__layer--shown canvas', (canvases) => canvases.length);
+  if (layers !== 3) throw new Error(`title: ${layers} of the scene's 3 layers drew`);
+}
+
 async function requireSheet(page: Page): Promise<void> {
   // `$` rather than `textContent`: the latter waits for an element that, on
   // a sheet that drew, never comes.

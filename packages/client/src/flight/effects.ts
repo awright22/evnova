@@ -248,6 +248,32 @@ export class Effects {
     }
   }
 
+  /**
+   * A lane taking a hull or letting one go, seen from outside it.
+   *
+   * A hard white point where the hull is, a ring opening off it, and the
+   * light drawn out along the heading: forward for a hull that has gone,
+   * astern and dying for one that has just arrived. White and the shield's
+   * blue, never amber: amber here is a thing the captain themselves is doing.
+   */
+  laneFlash(x: number, y: number, angle: number, arriving: boolean): void {
+    const p = palette();
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const pale = mix(p.shield, 0xffffff, 0.75);
+    this.spawn('glow', true, x, y, 0, 0, 320, arriving ? 26 : 34, 5, 0xffffff, pale, 1, 1.3);
+    this.spawn('ring', true, x, y, 0, 0, 460, 10, arriving ? 90 : 70, 0xffffff, p.shield, 0.6, 1);
+    const way = arriving ? -1 : 1;
+    for (let i = 0; i < this.some(16); i++) {
+      const off = this.rng.range(-9, 9);
+      const speed = this.rng.range(500, 1700) * way;
+      this.spawn(
+        'spark', true, x - sin * off, y + cos * off, cos * speed, sin * speed,
+        this.rng.range(160, 380), 1.5, 0.5, 0xffffff, pale, 0.9, 1, arriving ? 5 : 0,
+      );
+    }
+  }
+
   /** What a missile leaves behind it: a hot point cooling into a thread of smoke. */
   trail(x: number, y: number, colour: number): void {
     if (this.rng.next() > this.density) return;

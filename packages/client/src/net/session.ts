@@ -73,6 +73,11 @@ export interface ShipView {
   /** Every engine out: it cannot run, and it can be boarded. */
   readonly adrift: boolean;
   readonly isTarget: boolean;
+  /** The berth taking it alongside, and how far along that is, 0..1. */
+  readonly landingAt: string;
+  readonly landingProgress: number;
+  /** How far a spool for a lane has run, 0..1; 0 when it is not spooling. */
+  readonly jumpProgress: number;
 }
 
 /** A round in flight, reckoned from its spawn to the current server instant. */
@@ -291,6 +296,9 @@ export class Session {
         writtenOff: ship.destroyedAt > 0,
         adrift: ship.adrift,
         isTarget: id === marked,
+        landingAt: ship.landingAt,
+        landingProgress: ship.landingProgress,
+        jumpProgress: ship.jumpTo === '' ? 0 : ship.jumpProgress,
       });
     });
 
