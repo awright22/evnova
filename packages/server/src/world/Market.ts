@@ -398,9 +398,16 @@ export class Market {
       if (options.side === 'buy') {
         const ticker = this.exchange?.producerOf(options.port.owner, commodity.id);
         if (ticker !== undefined) {
+          // Its margin on the sale, not the sale. The whole price used to be
+          // credited as earnings, on the reckoning that nobody would spend a
+          // mark to move a share price by less than a mark — but a captain
+          // buying cargo gets the cargo, and sells it at the next berth for
+          // more than they paid. A hold of Machinery quadrupled its maker's
+          // price in four minutes, and the shares bought beforehand came
+          // out at four times their cost on top of the trade itself.
           this.exchange?.credit({
             ticker,
-            marks: priced.marks,
+            marks: Math.round(priced.marks * tuning.exchange.salesShare),
             kind: 'goods-sold',
             where: options.port.name,
             what: commodity.id,

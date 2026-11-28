@@ -937,3 +937,145 @@ the captain (`pilots.paint`, migration 14), so every hull they fly wears it,
 and rides on the hull's state so every client paints them the same. It is
 free and needs a berth with a Yard. A captain who has not chosen flies
 whatever the yard painted, as before.
+
+### The deep pass, 2026-11-28
+
+A pass over the finished game for interface, graphics and mechanics. The
+mechanics half came from a read-only audit that measured the game's own code
+in a headless arena and against a scratch server; every finding below was
+checked against the source before it was acted on.
+
+**2026-11-28. Worlds, rocks and sky are shaders, run once.**
+A berth's world is described by data (`world: { kind, lights, ring }` on each
+port) and a seed on its id, drawn by one fragment shader over 3D noise and
+baked into a texture when a system opens; rocks and the two nebula layers the
+same. The expensive shader never runs per frame. The port vista is the same
+world through a narrower window, so the world alongside is the one flown past.
+
+**2026-11-28. Effects are textured particles from one atlas.**
+Spec section 4 asked for them and the effects were Graphics primitives. One
+512x384 canvas atlas, a pool of 3,000 in two ParticleContainers (additive
+and normal). Fire cools to an ember orange, not palette danger red, which
+means a hostile. A shield is drawn only where and when it is struck.
+
+**2026-11-28. A jump and a landing have pictures, and three rules moved to make them.**
+The feedback table described a stretch, a wipe and an iris that no client
+drew. Now drawn. To make them cohere:
+- The lane holds a hull for at least 700 ms (`LANE_MS`, client). The hull is
+  in neither room while it is held, so nothing can happen to it.
+- A hull arrives on the heading it jumped on. The lane's view shows the hull
+  holding that heading.
+- `LANDING_RANGE` is 110 from a world's surface (was 420) and the spawn and
+  launch standoffs came in to match, so the world is on the glass when a hull
+  is taken alongside or comes up off it.
+- A hull being taken alongside is *drawn* going down to the world, and one
+  first seen beside a berth coming up off it. The simulation's hull does not
+  move. This is the one place the picture and the position part company, for
+  about two seconds, on purpose.
+
+**2026-11-28. Lane arrival is 4,500 units short of the principal berth. This departs from the spec's wording.**
+Spec section 6 says "arrival is at the edge of the destination system". It
+was 0.82 of the system's radius from the star, 16,500 to 21,500 units from
+the nearest berth: 84 to 109 seconds alongside in a starter with the heading
+chosen well and 111 to 162 without, which was about three quarters of a
+one-jump trade leg and 1.7 to 2 times an in-system hop. It is now
+`tuning.world.arrivalStandoff` (4,500) short of `ports[0]` on the heading
+jumped on, about 22 seconds, and outside the ring the Unlettered hold
+(`raiderStandoff + raiderScatter`, held by a test). The two seconds of
+protection are unchanged. To go back toward the spec's letter, raise
+`arrivalStandoff`; the owner should say if they want the long approach.
+
+**2026-11-28. L is a helm, not only a request.**
+With the roads at 110 units a heavy hull is hard to park by hand: a hauler
+takes 924 units to stop. `arriveAt` (shared) steers by velocity and allows
+for the time a hull takes to come about; every catalogue hull arrives in the
+roads from 900, 4,500 and 12,000 units without overshooting (tested). The
+client flies it when L is pressed outside the roads or too fast, lands when
+it is there, cycles to the next berth on a second press, and gives the helm
+back at any touch of the controls. It presses the captain's own keys: the
+server sees ordinary inputs.
+
+**2026-11-28. The economy carries fractions between ticks.**
+The world ticks every ten seconds and stock is a whole number. Drift rounded
+each tick's fraction away (the largest rate in the data makes 0.13 of a unit
+a tick), freight discarded any pass that could not move a whole unit, and
+rock regrowth rounded the same way: at the world's real pace nothing ever
+moved. Every check of the economy ran an accelerated clock. `driftWhole`
+carries the remainder; freight saves its hours until they pay for
+`tuning.freight.minLoad` units (small, so freight's earnings do not arrive
+as an hourly spike on the Bourse); rocks keep their fraction. Tests step all
+three at short ticks.
+
+**2026-11-28. A company has a going concern, and earns its margin on a sale.**
+With freight running at real pace and nobody playing, every listing still
+fell 60 to 75 per cent in its first hour, because opening earnings assumed a
+busy world. `tuning.exchange.goingConcern` (0.9) folds that share of opening
+earnings into the smoothed figure every tick and is never set aside for a
+dividend. Measured the same way, listings now sit between a tenth under and
+a third over their opening price. Separately, a captain's purchase credited
+the producer its whole price as earnings, so a hold of Machinery quadrupled
+its maker's shares in four minutes with the cargo still theirs to sell;
+`salesShare` (0.15) credits the margin.
+
+**2026-11-28. A delivery is carriage: the consignment is put aboard, against a bond.**
+The Factor's briefs said the house owned the goods; `take` loaded nothing and
+settlement paid only a captain who had bought the goods themselves, for less
+than they cost (97 per cent of deliveries lost money). The goods are now
+loaded at `take` against `tuning.commissions.bondRate` (1.2) times their
+base value, returned with the fee. The bond is what stops a consignment being
+sold next door. Goods are conjured at `take` and removed at delivery, as
+settlement always removed them; drawing them from the berth's stock is in
+`IDEAS.md`. Passengers, bounties and escorts carry no commodity. Templates
+have `maxJumps`, a bounty is posted only where raiders are, and the next
+raider to spawn in the system a bounty names takes its name.
+
+**2026-11-28. Berth services read the hull actually flown; a refit mends only what it replaces.**
+Repairs and Propellant read the last catalogue draught, so a built hull paid
+for repairs it did not get and was refused fuel it had room for. A refit
+that changed nothing cost nothing and reset every module to sound.
+
+**2026-11-28. The law: a stray round is not an attack, a letter is a licence, and a composition can be paid on the way in.**
+Fire on one lawful hull is added up over `strayWindowSeconds` (10) and
+nothing is entered under `strayDamage` (60); boarding is never an accident.
+`raidIsLawful` existed and was never called; it is now asked. Two captains
+of one convoy do not post each other. A posted captain asking to land where
+berths refuse them pays the composition as part of the request (`settle` on
+the land intent; the HUD states the sum before the key is pressed). A
+patrol's seizure goes through `addComposition` and its words are shown: they
+had been sent and never displayed. The Court pays `headMoney` (400) on any
+of the Unlettered written off.
+
+**2026-11-28. NPC pilots fight on the glass.**
+`ENGAGE_RANGE` was 1,100 units against a view 640 wide: the first round a
+captain took came from 430 to 890 units off. They aimed at the bare bearing
+(3 to 17 per cent of rounds on a crossing hull) and braked inside 260 units,
+which discards the turn, so a raider that reached its mark stopped dead
+beside it. `tuning.npc`: engage 420, break off 160, half the lead, 0.06 rad
+of wander, and a leash of 3,000 units from the hunter's own station. Full
+lead with a steady hand was measured first and kills a starter whatever it
+does. Measured as shipped, 24 runs each: a starter beats a force-majeure 24
+of 24 in about 28 seconds; beats a short-measure 10 of 24; runs from a
+short-measure untouched; flies in from a lane to a lawless berth alongside
+48 of 48, untouched in 22.
+
+**2026-11-28. Bridges are stronger.**
+A hull is written off when its bridge goes, and the starter's 140-point
+bridge sits behind its gun: it died at two thirds of its paper strength,
+6 to 12 seconds after a short-measure's first hit. 140/320/190 become
+320/520/360.
+
+**2026-11-28. Cargo and fuel are mass, as spec section 7 says.**
+The stat derivation always took a loadout and every hull was always given an
+empty one. `laden` and `fuel` are on the ship's state; the server weighs a
+captain's hull whenever its purse goes out; `profileTracker` (shared) is what
+the server, the client, the bots and the harnesses all predict with. The
+unit masses were 1.0 and 0.8 tonnes and had never been felt: at those a
+starter with full tanks and nothing else lost a quarter of its speed. They
+are 0.4 and 0.08: a full starter loses 12 per cent of its speed, a full
+hauler 19 per cent and a third of its acceleration. A jump is costed on the
+laden mass.
+
+**2026-11-28. Each mount of the game makes its own client.**
+In development React mounts twice; the client was made outside the effect
+that disposed it, so the second mount held a disposed client that would
+never join a room. `pnpm dev` could not get a new captain past the Register.

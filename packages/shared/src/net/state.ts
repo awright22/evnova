@@ -84,6 +84,16 @@ export const ShipState = schema(
     adrift: t.boolean().default(false),
     /** Server time the hull was written off, for the wreck to linger. */
     destroyedAt: t.uint32().default(0),
+    /**
+     * Units in the hold and in the tanks.
+     *
+     * Carried mass: spec section 7 has a full hold fly worse than an empty
+     * one, and every client that predicts this hull has to weigh it the same
+     * as the server does. How much, never what: a hull low in the water can
+     * be seen to be, and what is making it so is its captain's business.
+     */
+    laden: t.uint16().default(0),
+    fuel: t.uint16().default(0),
 
     // --- Travel -----------------------------------------------------------
     /** System being spooled for, or empty. The hull keeps flying while it spools. */

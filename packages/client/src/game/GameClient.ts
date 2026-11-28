@@ -987,8 +987,13 @@ export class GameClient {
     void this.request('jump', { system: '' });
   }
 
+  /**
+   * Ask to be taken alongside. A posted captain is asking to settle first:
+   * the instruments say what is owed and that L pays it, so the key is the
+   * consent.
+   */
   land(portId: string): void {
-    void this.request('land', { port: portId });
+    void this.request('land', { port: portId, settle: this.purse.composition > 0 });
   }
 
   /**

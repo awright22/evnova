@@ -249,6 +249,22 @@ export class Effects {
   }
 
   /**
+   * A manoeuvring jet: a short pale tongue from a thruster, for as long as
+   * the helm is over. Cold gas, so white toward the shield's blue and never
+   * the engine's amber.
+   */
+  jet(x: number, y: number, angle: number, vx: number, vy: number): void {
+    const p = palette();
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const speed = this.rng.range(70, 130);
+    this.spawn(
+      'glow', true, x, y, vx + cos * speed, vy + sin * speed,
+      this.rng.range(90, 150), 1.4, 3.4, 0xffffff, mix(p.shield, 0xffffff, 0.6), 0.5, 1, 3,
+    );
+  }
+
+  /**
    * A lane taking a hull or letting one go, seen from outside it.
    *
    * A hard white point where the hull is, a ring opening off it, and the

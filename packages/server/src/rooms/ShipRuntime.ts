@@ -58,6 +58,9 @@ export class ShipRuntime {
   /** Units of Ordnance aboard, spent by missile racks. */
   ammo: number;
 
+  /** Speed of the fastest unguided round this hull fires, or 0 with no gun. */
+  readonly muzzleSpeed: number;
+
   private shapeCache: HullShape;
   private statsCache: ShipStats;
   private powerCache: PowerState;
@@ -77,6 +80,15 @@ export class ShipRuntime {
     this.readyAt = this.mounts.map(() => 0);
     this.turretAim = this.mounts.map(() => 0);
     this.ammo = ammo;
+
+    // The fastest unguided round this hull throws, which is what a pilot
+    // lays its aim off by. A missile finds its own way.
+    let muzzle = 0;
+    for (const module of this.modules) {
+      const weapon = module.def.weapon;
+      if (weapon && weapon.homing === undefined) muzzle = Math.max(muzzle, weapon.projectileSpeed);
+    }
+    this.muzzleSpeed = muzzle;
 
     this.shapeCache = hullShape(this.modules);
     this.statsCache = deriveStats(this.modules, tuning, loadout);

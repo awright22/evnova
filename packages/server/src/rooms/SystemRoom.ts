@@ -499,7 +499,31 @@ export class SystemRoom extends Room<{
         security !== undefined &&
         berthRefusesPosted(security, content().tuning.law)
       ) {
-        return ctx.reject('posted-here');
+        // Unless they have come to pay. A composition could only be settled
+        // alongside, and a posted captain was refused alongside in the six
+        // systems most captains ever see: the way to stop being posted in
+        // the Home Roads was to leave them. A captain who asks to settle is
+        // taken alongside on the money.
+        if (!message.settle) return ctx.reject('posted-here');
+        const owed = pilot.composition;
+        try {
+          world().ledger.post(
+            {
+              accountId: pilot.accountId,
+              delta: -owed,
+              category: 'composition',
+              reason: `Composition settled off ${port.name}`,
+            },
+            pilot,
+          );
+        } catch (error) {
+          if (error instanceof InsufficientMarks) return ctx.reject('cannot-afford');
+          throw error;
+        }
+        pilot.composition = 0;
+        world().pilots.touch(pilot.accountId);
+        ship.posted = false;
+        this.sendPurse(client.sessionId);
       }
 
       // And a company's own berth closes to a captain it has had enough of.
@@ -1572,7 +1596,8 @@ export class SystemRoom extends Room<{
         const units = taken.reduce((sum, lot) => sum + lot.units, 0);
         // Weighed like damage, because it is the same kind of act and the
         // Court has one scale. A unit of somebody's cargo is a point.
-        this.postIfUnlawful(client.sessionId, message.id, units);
+        // Never taken for an accident: nobody puts a party aboard by mistake.
+        this.postIfUnlawful(client.sessionId, message.id, units, true);
       }
 
       this.sendPurseSoon(client.sessionId);
@@ -1910,6 +1935,26 @@ export class SystemRoom extends Room<{
    * for every NPC on every tick, and the array-building version it replaced
    * was the server's largest source of short-lived garbage.
    */
+  /**
+   * Whether a hull is on the ground this hunter keeps.
+   *
+   * A hunter has a station and a leash, and a hull further than the leash
+   * from the station is not its mark: it is let go when it gets that far,
+   * and not picked up until it comes back. Without this the nearest hull in
+   * the system was always somebody's mark, however far off. In a system
+   * with no freighters that was the one captain in it, hunted by every
+   * raider there from the moment they arrived, by hulls faster than theirs,
+   * until one or the other was written off.
+   */
+  private onItsGround(selfId: string, other: ShipState): boolean {
+    const station = this.stations.get(selfId);
+    if (!station) return true;
+    const { leash } = content().tuning.npc;
+    const dx = other.x - station.x;
+    const dy = other.y - station.y;
+    return dx * dx + dy * dy <= leash * leash;
+  }
+
   private nearestCandidate(selfId: string, role: NpcRole): string | undefined {
     const self = this.state.ships.get(selfId);
     if (!self) return undefined;
@@ -1919,6 +1964,7 @@ export class SystemRoom extends Room<{
 
     for (const [otherId, other] of this.state.ships) {
       if (!this.engages(selfId, otherId, other, role)) continue;
+      if (!this.onItsGround(selfId, other)) continue;
       const dx = other.x - self.x;
       const dy = other.y - self.y;
       const distanceSq = dx * dx + dy * dy;
@@ -2155,6 +2201,33 @@ export class SystemRoom extends Room<{
 
     this.runtimes.set(sessionId, runtime);
     this.state.ships.set(sessionId, ship);
+    this.weigh(sessionId);
+  }
+
+  /**
+   * Weigh a captain's hull: what is in the hold and the tanks is mass.
+   *
+   * Spec section 7 has mass as modules plus cargo plus fuel, "so a full hold
+   * flies worse than an empty one". The stat derivation has always taken a
+   * loadout and every hull was always given an empty one, so a hauler with a
+   * hundred and twenty units aboard flew, and jumped, exactly as it did
+   * light. Called when a hull is put in the sky and whenever what it carries
+   * changes there; the figures go on the state so every client predicting
+   * this hull weighs it the same.
+   */
+  private weigh(sessionId: string): void {
+    const pilot = this.pilotsBySession.get(sessionId);
+    const ship = this.state.ships.get(sessionId);
+    const runtime = this.runtimes.get(sessionId);
+    if (!pilot || !ship || !runtime) return;
+
+    const cargo = world().market.cargoUnits(pilot.accountId);
+    const propellant = Math.max(0, Math.floor(pilot.propellant));
+    if (ship.laden === cargo && ship.fuel === propellant) return;
+
+    ship.laden = Math.min(65_535, cargo);
+    ship.fuel = Math.min(65_535, propellant);
+    runtime.setLoadout({ cargo, propellant });
   }
 
   /**
@@ -2168,10 +2241,22 @@ export class SystemRoom extends Room<{
     const pilot = this.pilotsBySession.get(sessionId);
     if (!pilot) return;
 
+    // Whatever changed the purse may have changed what the hull weighs: the
+    // purse goes out after every scoop, cut, boarding and seizure, which is
+    // every way a hold or a tank changes in the sky.
+    this.weigh(sessionId);
+
     const { modules, tuning } = content();
     const { blueprint } = this.hullFor(pilot);
     const placed = placeAll(blueprint.placements, modules);
-    const stats = placed.length > 0 ? deriveStats(placed, tuning) : undefined;
+    // As laden as she is: a jump is costed on the mass that makes it.
+    const stats =
+      placed.length > 0
+        ? deriveStats(placed, tuning, {
+            cargo: world().market.cargoUnits(pilot.accountId),
+            propellant: Math.max(0, Math.floor(pilot.propellant)),
+          })
+        : undefined;
 
     const intact = placed.reduce((sum, m) => sum + m.def.hitPoints, 0);
     const left = placed.reduce(
@@ -2673,10 +2758,15 @@ export class SystemRoom extends Room<{
         nearestCandidate: (selfId) => this.nearestCandidate(selfId, pilot.role),
         candidate: (selfId, id) => {
           const other = this.state.ships.get(id);
-          return other && this.engages(selfId, id, other, pilot.role) ? other : undefined;
+          return other
+            && this.engages(selfId, id, other, pilot.role)
+            && this.onItsGround(selfId, other)
+            ? other
+            : undefined;
         },
         stationOf: (selfId) => this.stations.get(selfId) ?? { x: 0, y: 0 },
         integrityOf: (hullId) => this.runtimes.get(hullId)?.integrity ?? 0,
+        muzzleSpeedOf: (hullId) => this.runtimes.get(hullId)?.muzzleSpeed ?? 0,
         now: () => this.clock.elapsedTime,
       });
       ship.target = decision.target;
@@ -3634,7 +3724,7 @@ export class SystemRoom extends Room<{
     if (!ship.hostile && !ship.posted) {
       const killer = this.pilotsBySession.get(killedBy);
       const security = this.system?.security;
-      if (killer && security) {
+      if (killer && security && !this.licensedAgainst(killer, id, ship) && !this.sailingTogether(killedBy, id)) {
         this.addComposition(
           killer,
           killedBy,
@@ -3865,14 +3955,19 @@ export class SystemRoom extends Room<{
    * meant a lawful captain who fired on a posted one was posted in turn
    * and killed by the patrols that were supposed to be after the first.
    */
-  private postIfUnlawful(shooterId: string, targetId: string, damageDealt: number): void {
+  private postIfUnlawful(
+    shooterId: string,
+    targetId: string,
+    damageDealt: number,
+    /** An act that cannot be an accident, and is answered for from the first point. */
+    deliberate = false,
+  ): void {
     if (damageDealt <= 0) return;
 
     const security = this.system?.security;
     if (!security) return;
     const { law } = content().tuning;
-    const struck = compositionForDamage(damageDealt, security, law);
-    if (struck <= 0) return;
+    if (law.weightBySecurity[security] <= 0) return;
 
     // Only a captain can be posted, and only for a hull that was lawful.
     const pilot = this.pilotsBySession.get(shooterId);
@@ -3881,32 +3976,83 @@ export class SystemRoom extends Room<{
     if (!target || target.hostile || target.destroyedAt > 0) return;
     // Posted: the Court has already said this hull may be answered for.
     if (target.posted) return;
+    if (this.licensedAgainst(pilot, targetId, target)) return;
 
-    // A letter of marque is the document that makes it lawful: the other two
-    // companies' hulls, outside the Home Roads. The rule was written and
-    // never asked, so the 240,000 marks bought a premium on prize cargo and
-    // a posting for taking any. A company's freighter is its berth's; a
-    // captain flies for whoever's letter they hold; a patrol is the Court's
-    // and is nobody's lawful prize.
-    if (!target.patrol) {
-      const letter = isCharter(pilot.letter) ? pilot.letter : undefined;
-      const victim = this.pilotsBySession.get(targetId);
-      const theirs = target.freighter
-        ? this.system?.ports.find((port) => isCharter(port.owner))?.owner
-        : victim?.letter;
-      if (
-        raidIsLawful(
-          letter,
-          theirs !== undefined && isCharter(theirs) ? theirs : undefined,
-          this.system?.region ?? '',
-        )
-      ) {
-        return;
-      }
+    // A stray round is not an attack. The Court used to strike a composition
+    // on every impact, so half a second of trigger across the wrong hull
+    // closed all six Home Roads systems to a captain and set the patrols on
+    // them. Fire on one hull is added up, and nothing is entered until it
+    // comes to more than an accident would; then all of it is, and every
+    // round after it, until there has been a long enough peace.
+    const now = this.clock.elapsedTime;
+    const key = `${shooterId}>${targetId}`;
+    let stray = this.strays.get(key);
+    const quiet = stray === undefined ? Infinity : now - stray.last;
+    if (
+      !stray
+      || (!stray.struck && now - stray.since > law.strayWindowSeconds * 1000)
+      || (stray.struck && quiet > law.strayWindowSeconds * 3000)
+    ) {
+      if (this.strays.size > 256) this.strays.clear();
+      stray = {
+        damage: 0,
+        since: now,
+        last: now,
+        struck: false,
+        // Two captains of one convoy settling something between themselves
+        // is their own affair. Asked once per quarrel, not once per round.
+        exempt: this.sailingTogether(shooterId, targetId),
+      };
+      this.strays.set(key, stray);
     }
+    stray.last = now;
+    if (stray.exempt) return;
 
-    this.addComposition(pilot, shooterId, struck);
+    stray.damage += damageDealt;
+    if (!stray.struck && !deliberate && stray.damage < law.strayDamage) return;
+
+    const answerFor = stray.struck ? damageDealt : stray.damage;
+    stray.struck = true;
+    const struck = compositionForDamage(answerFor, security, law);
+    if (struck > 0) this.addComposition(pilot, shooterId, struck);
   }
+
+  /**
+   * Whether this captain holds the paper that makes firing on this hull lawful.
+   *
+   * A letter of marque is that paper: the other two companies' hulls, outside
+   * the Home Roads. The rule was written and never asked, so the 240,000
+   * marks bought a premium on prize cargo and a posting for taking any. A
+   * company's freighter is its berth's; a captain flies for whoever's letter
+   * they hold; a patrol is the Court's and is nobody's lawful prize.
+   */
+  private licensedAgainst(pilot: Pilot, targetId: string, target: ShipState): boolean {
+    if (target.patrol) return false;
+    const letter = isCharter(pilot.letter) ? pilot.letter : undefined;
+    const theirs = target.freighter
+      ? this.system?.ports.find((port) => isCharter(port.owner))?.owner
+      : this.pilotsBySession.get(targetId)?.letter;
+    return raidIsLawful(
+      letter,
+      theirs !== undefined && isCharter(theirs) ? theirs : undefined,
+      this.system?.region ?? '',
+    );
+  }
+
+  /** Whether two hulls are captains sailing in the same convoy. */
+  private sailingTogether(oneId: string, otherId: string): boolean {
+    const one = this.pilotsBySession.get(oneId);
+    const other = this.pilotsBySession.get(otherId);
+    if (!one || !other) return false;
+    const convoy = world().convoys.of(one.accountId);
+    return convoy !== undefined && convoy.id === world().convoys.of(other.accountId)?.id;
+  }
+
+  /** Unlawful fire being added up, by who fired on whom. */
+  private readonly strays = new Map<
+    string,
+    { damage: number; since: number; last: number; struck: boolean; exempt: boolean }
+  >();
 
   /** Raise a captain's composition and tell them why, once per change. */
   private addComposition(pilot: Pilot, sessionId: string, amount: number): void {

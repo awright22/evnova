@@ -18,9 +18,9 @@
     "maxLeverageMultiplier": 3.0
   },
   "mass": {
-    "$comment": "Cargo and Propellant are carried mass, so a full hold flies worse than an empty one.",
-    "tonnesPerCargoUnit": 1.0,
-    "tonnesPerPropellantUnit": 0.8
+    "$comment": "Cargo and Propellant are carried mass, so a full hold flies worse than an empty one. These were 1.0 and 0.8 and were never applied: every hull was flown as empty. At those figures a starter with nothing aboard but full tanks lost a quarter of its top speed and two fifths of its acceleration, and full of both weighed 2.2 times what it does empty. At these, full tanks cost a starter three per cent of its speed; a full twenty-unit hold as well, twelve per cent of its speed and a fifth of its acceleration. A hauler with a hundred units aboard is half as heavy again: 162 a second against 201, and two thirds of its acceleration.",
+    "tonnesPerCargoUnit": 0.4,
+    "tonnesPerPropellantUnit": 0.08
   },
   "hull": {
     "$comment": "A ship is written off when its bridge is destroyed or total structure falls below this share of its intact structure.",
@@ -214,6 +214,9 @@
     "compositionPerWriteOff": 6000,
     "$headMoneyComment": "What the Court pays a captain for any of the Unlettered written off, whether or not a board names them. A starter takes half a minute to forty seconds over the lighter of the two raider hulls and loses to the heavier, so this is a wage for the risk and not a fountain; a named bounty pays several times it on top.",
     "headMoney": 400,
+    "$strayComment": "A stray round is not an attack. Fire on one lawful hull is added up over strayWindowSeconds, and nothing is entered until it passes strayDamage: about four rounds from the starter's gun. Past that, all of it is entered and every round after it, until the two have left each other alone for three times the window.",
+    "strayDamage": 60,
+    "strayWindowSeconds": 10,
     "postedRefusedIn": [
       "secured"
     ],
@@ -270,8 +273,22 @@
     "historyKeep": 180,
     "$invariant6Comment": "smoothing * multiple * holdingCap must stay below 1, or self-dealing pays: a captain could buy shares, spend to lift that company's earnings, and sell for more than they spent. At 0.02 * 400 * 0.10 = 0.8 they recover at most eighty marks of share value per hundred spent, before the Staple's spread and the Bourse's own fees. The content loader refuses to start if this is violated.",
     "$multipleComment": "Marks of value per mark of earnings a tick. Large because a tick is twenty seconds and a company is worth rather more than twenty seconds of trading; fairValue divides by the float, so this is a company-wide figure and not a price.",
+    "$salesShareComment": "What of a captain's purchase at a Staple counts as the producer's earnings: its margin, not its turnover. At 1 a captain who bought a hold of cargo had also bought a fourfold rise in the maker's shares, with the cargo still theirs to sell. At 0.15 the bound of invariant 6 becomes 0.02 * 400 * 0.10 * 0.15: twelve marks of share value for a hundred of cargo bought, before the Bourse's fee and the pool's own slippage on a holding at the cap, which is not worth the trip.",
+    "salesShare": 0.15,
+    "$goingConcernComment": "What a company makes with no captain near it, as a share of what it opened on: its own hulls, its yards, its standing contracts. Folded into the smoothed earnings every tick, and never set aside for a dividend, because nobody earned it. Without it a listing's whole value came from what captains and the Reach's freighters happened to move, and in a world with four captains in it that is very little: measured at the world's real pace with nobody playing, every listing fell 60 to 75 per cent in its first hour and sat on the floor, so the Bourse's opening prices were a trap for anybody who bought and a certainty for anybody who sold short. This share is for a company the Reach's freight also earns for, which has that on top: at 0.75 those sit between a tenth under and a third over where they opened as freight comes and goes. A company that earns only when a captain builds, insures or salvages has nothing on top and is given the whole of its opening earnings, so it holds where it opened until somebody does something.",
+    "goingConcern": 0.75,
     "earningsFloor": 0.25,
     "$earningsFloorComment": "A company is never worth nothing. Smoothed earnings never fall below this fraction of what the company opened on, because a quiet quarter does not sell the yards: there is still a going concern underneath. Without it a listing whose earnings depend on player orders alone \u2014 Slipway, which earns only on its fittings \u2014 decays to the value floor within a day of nobody building, and then spikes many times over on the next hull. A quarter leaves a bad year costing three quarters of the share price, which is a drawdown and not a collapse."
+  },
+  "npc": {
+    "$comment": "How the Unlettered and the Court's patrols fight. engageRange is where they open fire, give or take a quarter between pilots, and it is on the glass: at 1100 the first round a captain took came from two screens away. breakOffRange is where they stop closing. leadFraction and aimWander were measured together in a headless arena against a starter flown with a human's lag and aim: at no lead they hit 3 to 17 per cent of rounds on anything crossing them; at full lead with a steady hand, 85 to 99, and one raider wrote a starter off in 20 to 45 seconds whatever it did. Half the lead and 0.06 of wander is 58 to 80 per cent, a fight a starter wins against the lighter raider and can run from. leash is how far from a hunter's own station a hull can be and still be its mark; past it the hull is let go. Without one, in a system with no freighters every raider in it hunted the one captain there, from anywhere, until one of them was written off.",
+    "engageRange": 420,
+    "breakOffRange": 160,
+    "retreatIntegrity": 0.35,
+    "leadFraction": 0.5,
+    "aimWander": 0.06,
+    "aimTolerance": 0.1,
+    "leash": 3000
   },
   "commissions": {
     "$comment": "The Factor's board. A consignment is put aboard when the commission is taken, against a bond of bondRate times what the goods are worth at base price; the bond comes back with the fee on delivery and is forfeit if the commission is abandoned or runs out. Above 1 so that a consignment is never worth more sold at the next berth than carried to the one it was for.",

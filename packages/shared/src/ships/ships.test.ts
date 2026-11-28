@@ -60,13 +60,17 @@ describe('shipped designs', () => {
       propellant: empty.propellantCapacity,
     }).stats;
 
-    expect(full.totalMass).toBeGreaterThan(empty.totalMass * 1.8);
-    expect(full.profile.thrustAccel).toBeLessThan(empty.profile.thrustAccel * 0.6);
-    expect(full.profile.topSpeed).toBeLessThan(empty.profile.topSpeed * 0.8);
+    // By how much is tuning, and was retuned when carried mass was first
+    // actually applied in flight: these hold the hauler to "plainly heavier"
+    // without holding it to the figures that made a starter with full tanks
+    // and nothing else aboard lose a quarter of its speed.
+    expect(full.totalMass).toBeGreaterThan(empty.totalMass * 1.4);
+    expect(full.profile.thrustAccel).toBeLessThan(empty.profile.thrustAccel * 0.75);
+    expect(full.profile.topSpeed).toBeLessThan(empty.profile.topSpeed * 0.9);
     // Carried mass sits in the bays, so it raises inertia as well as mass: a
     // full hold turns worse, not only accelerates worse.
-    expect(full.profile.maxTurnRate).toBeLessThan(empty.profile.maxTurnRate * 0.8);
-    expect(full.momentOfInertia).toBeGreaterThan(empty.momentOfInertia * 1.5);
+    expect(full.profile.maxTurnRate).toBeLessThan(empty.profile.maxTurnRate * 0.92);
+    expect(full.momentOfInertia).toBeGreaterThan(empty.momentOfInertia * 1.2);
   });
 
   it('ignores cargo beyond the hold and Propellant beyond the tanks', () => {

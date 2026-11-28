@@ -165,6 +165,8 @@ export const FEEDBACK_SOUNDS: Record<string, readonly SoundName[]> = {
   Arrival: ['arrival'],
   Land: ['land'],
   Launch: ['launch'],
+  // The berth's helm presses the captain's own keys, so it is heard as they are.
+  'Make for a berth': ['engine', 'thruster'],
   'Buy at the Staple': ['stamp'],
   'Sell at the Staple': ['stamp'],
   'Insufficient funds': ['refused'],

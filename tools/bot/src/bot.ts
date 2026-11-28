@@ -25,8 +25,8 @@ import {
   ShipInput,
   SystemState,
   content,
-  deriveStats,
   placeAll,
+  profileTracker,
   stepFlight,
   type Listing,
   type Placement,
@@ -341,6 +341,11 @@ export class Bot {
   }
   private closed = false;
 
+  /** How the hull flies as it stands: damaged, laden and fuelled as it is. */
+  private get profile(): ShipProfile {
+    return this.tracked(this.room.state.ships.get(this.room.sessionId) ?? this.self);
+  }
+
   private constructor(
     private readonly room: SystemRoom,
     private readonly self: ShipState,
@@ -348,7 +353,7 @@ export class Bot {
     private me: Reconciler<ShipState>,
     private input: InputHandle<ShipInput>,
     private readonly options: BotOptions,
-    private readonly profile: ShipProfile,
+    private readonly tracked: ReturnType<typeof profileTracker>,
   ) {
     this.lossRng = new Rng(`loss:${options.callsign}`);
   }
@@ -470,10 +475,11 @@ export class Bot {
     const { blueprints, modules, tuning } = content();
     const blueprint = blueprints.get(self.blueprint);
     if (!blueprint) throw new Error(`unknown draught "${self.blueprint}"`);
-    const profile = deriveStats(
-      placeAll(blueprint.placements, modules),
-      tuning,
-    ).profile;
+    // And kept current: the server weighs a hull by what is in its hold and
+    // its tanks and by what has been shot off it, so a bot that went on
+    // predicting with the draught's own figures would drift from the server
+    // by exactly its cargo and report it as the netcode's doing.
+    const tracked = profileTracker(placeAll(blueprint.placements, modules), tuning);
 
     const predict = Predict.get(room, { mode: "lerp", delay: INTERP_DELAY_MS });
 
@@ -507,14 +513,14 @@ export class Bot {
       fields: ["x", "y", "vx", "vy", "angle", "angVel"],
 
       step: (ctx, state, cmd) => {
-        stepFlight(state, cmd, profile, ctx);
+        stepFlight(state, cmd, tracked(self), ctx);
       },
       smoothMs: 65,
       snap: SNAP_DISTANCE,
       warnOnDivergence: DRIFT_TOLERANCE,
     });
 
-    const bot = new Bot(room, self, predict, me, input, options, profile);
+    const bot = new Bot(room, self, predict, me, input, options, tracked);
     inbox.bot = bot;
     bot.noteBound(self);
     bot.noteToken(deviceToken);

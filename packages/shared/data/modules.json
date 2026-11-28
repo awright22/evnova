@@ -12,7 +12,7 @@
         "height": 2
       },
       "mass": 6,
-      "hitPoints": 140,
+      "hitPoints": 320,
       "cost": 4500,
       "bom": {
         "circuitry": 6,
@@ -416,7 +416,7 @@
         "height": 3
       },
       "mass": 10,
-      "hitPoints": 320,
+      "hitPoints": 520,
       "cost": 13500,
       "bom": {
         "circuitry": 16,
@@ -827,7 +827,7 @@
         "height": 2
       },
       "mass": 4,
-      "hitPoints": 190,
+      "hitPoints": 360,
       "cost": 28000,
       "bom": {
         "circuitry": 26,

@@ -22,6 +22,7 @@ import {
   ShipInput,
   content,
   flyingProfile,
+  profileTracker,
   placeAll,
   stepFlight,
   type PlacedModule,
@@ -123,10 +124,8 @@ export class Session {
    * anything. Mutable, and read inside the step rather than captured by it.
    */
   private profile: ShipProfile;
-  /** The hull's placements, kept for re-deriving the profile. */
-  private readonly placed: readonly PlacedModule[];
-  /** The module damage the current profile was derived from. */
-  private damage: string;
+  /** The profile for the hull as it stands: its damage, its hold, its tanks. */
+  private readonly tracked: ReturnType<typeof profileTracker>;
 
   /** Throttle actually sent last step, for the plume. */
   private throttle = 0;
@@ -138,8 +137,7 @@ export class Session {
     placed: readonly PlacedModule[],
   ) {
     this.profile = profile;
-    this.placed = placed;
-    this.damage = [...self.moduleHp].join(',');
+    this.tracked = profileTracker(placed, content().tuning);
 
     this.predict = Predict.get(room, { mode: 'lerp', delay: INTERP_DELAY_MS });
 
@@ -196,7 +194,12 @@ export class Session {
     // from the same damage, because a captain can rejoin in a hull that has
     // already been shot at.
     const placed = placeAll(blueprint.placements, modules);
-    return new Session(room, self, flyingProfile(placed, [...self.moduleHp], tuning), placed);
+    return new Session(
+      room,
+      self,
+      flyingProfile(placed, [...self.moduleHp], tuning, { cargo: self.laden, propellant: self.fuel }),
+      placed,
+    );
   }
 
   get shipProfile(): ShipProfile {
@@ -256,12 +259,10 @@ export class Session {
    * the derivation only runs when a module's hit points have actually moved.
    */
   private refreshProfile(): void {
-    const now = [...this.self.moduleHp].join(',');
-    if (now === this.damage) return;
-    this.damage = now;
-
-    const { tuning } = content();
-    this.profile = flyingProfile(this.placed, [...this.self.moduleHp], tuning);
+    // Damage, and what is in the hold and the tanks: the server weighs the
+    // hull by all three, and a prediction that did not would drift from it
+    // by exactly the cargo.
+    this.profile = this.tracked(this.self);
   }
 
   /** Every hull in the system, read through the one render idiom. */

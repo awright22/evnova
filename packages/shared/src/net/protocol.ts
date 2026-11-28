@@ -124,6 +124,12 @@ export type JumpIntent = z.infer<typeof JumpIntent>;
 /** Land at a port the hull is close enough and slow enough to reach. */
 export const LandIntent = z.object({
   port: z.string().max(64),
+  /**
+   * Pay whatever the Prize Court has against this captain, if that is what
+   * stands between them and the berth. Asked for, never assumed: it is the
+   * captain's money.
+   */
+  settle: z.boolean().default(false),
 });
 export type LandIntent = z.infer<typeof LandIntent>;
 

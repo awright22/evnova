@@ -14,6 +14,7 @@ import {
   LANDING_RANGE,
   LANDING_SPEED,
   PROJECTILE_KIND,
+  arriveAt,
   content,
   deriveStats,
   leadPoint,
@@ -166,6 +167,7 @@ export function FlightView({
     target: undefined,
     refusal: undefined,
     refusalIsNews: false,
+    makingFor: undefined,
     propellant: 0,
     propellantCapacity: 0,
     marks: 0,
@@ -258,6 +260,8 @@ export function FlightView({
     let app: Application | undefined;
     let scene: Scene | undefined;
     let bearings: BearingRing | undefined;
+    /** The berth the hull is being taken in to, when the captain has asked. */
+    let helm: { portId: string; asked: boolean; askedAt?: number } | undefined;
     let session: Session | undefined;
     let keyboard: KeyboardInput | undefined;
     // One pad reader for the view. It asks the browser each frame rather
@@ -537,12 +541,33 @@ export function FlightView({
         // 1. Advance the predictor and send exactly the inputs it asks for.
         // Both hands at once: whichever is asking for something wins.
         const padIntent = pad.sample();
-        const intent = mergeIntents(keyboard!.sample(), padIntent);
+        const hands = mergeIntents(keyboard!.sample(), padIntent);
+        // The berth's helm, when the captain has asked to be taken in. Any
+        // touch of the captain's own helm takes it back; the guns stay theirs
+        // throughout.
+        if (helm && (hands.turn !== 0 || hands.thrust !== 0 || hands.brake)) helm = undefined;
+        let intent = hands;
+        if (helm) {
+          const making = system.ports.find((port) => port.id === helm?.portId);
+          if (!making) helm = undefined;
+          else {
+            const steer = arriveAt(
+              session.predicted,
+              making.x,
+              making.y,
+              session.shipProfile,
+              making.radius + LANDING_RANGE * 0.6,
+              LANDING_SPEED * 0.8,
+            );
+            intent = { ...hands, turn: steer.turn, thrust: steer.thrust, brake: steer.brake };
+          }
+        }
         // A jet puffs when the turn starts, not while it is held: the table
         // asks for a puff on the outboard side, and the sound itself limits
         // how often it will make one.
         if (intent.turn !== 0 && intent.turn !== lastTurn) hull?.thruster(intent.turn);
         lastTurn = intent.turn;
+        scene.setHelm(intent.turn);
         const due = session.tick(now, intent);
         if (stepLog.length < 600) stepLog.push(due);
 
@@ -627,8 +652,41 @@ export function FlightView({
             }
           }
         }
-        if (asked(keyboard!.takeLandRequest(), pad.takeLandRequest()) && nearestBerth) {
-          liveRef.current.onLand(nearestBerth.id);
+        const ownSpeed = self ? Math.hypot(self.vx, self.vy) : 0;
+        if (asked(keyboard!.takeLandRequest(), pad.takeLandRequest()) && nearestBerth && self) {
+          const canLandNow = nearestBerth.distance <= LANDING_RANGE && ownSpeed <= LANDING_SPEED;
+          if (canLandNow) {
+            helm = undefined;
+            liveRef.current.onLand(nearestBerth.id);
+          } else if (helm) {
+            // Asked again on the way in: the next berth out, and round again.
+            const order = system.ports
+              .map((port) => ({
+                id: port.id,
+                distance: Math.hypot(port.x - self.x, port.y - self.y) - port.radius,
+              }))
+              .sort((a, b) => a.distance - b.distance);
+            const at = order.findIndex((port) => port.id === helm?.portId);
+            helm = { portId: order[(at + 1) % order.length]!.id, asked: false };
+          } else {
+            // Not in the roads yet, or too fast for them: make for the berth
+            // and come alongside when she is there. L used to be refused
+            // from anywhere outside the ring.
+            helm = { portId: nearestBerth.id, asked: false };
+          }
+        }
+        // In the roads and slow enough: ask the berth, once.
+        if (helm && !helm.asked && self) {
+          const making = system.ports.find((port) => port.id === helm?.portId);
+          if (
+            making
+            && Math.hypot(making.x - self.x, making.y - self.y) - making.radius <= LANDING_RANGE * 0.9
+            && ownSpeed <= LANDING_SPEED * 0.95
+          ) {
+            helm.asked = true;
+            helm.askedAt = now;
+            liveRef.current.onLand(making.id);
+          }
         }
 
         // The nearest hull alongside that cannot run, which is what B
@@ -875,6 +933,18 @@ export function FlightView({
             }
           }
           drawVeil(veilRef.current, hostRef.current, spool, approach, self.angle, reducedMotion);
+          // The berth's helm lets go once she is being taken alongside, and
+          // if the berth would not have her.
+          if (helm?.asked === true && approach <= 0 && now - (helm.askedAt ?? now) > HELM_ANSWER_MS) {
+            helm = undefined;
+          }
+          const makingFor = helm ? system.ports.find((port) => port.id === helm?.portId) : undefined;
+          readout.makingFor = makingFor
+            ? {
+                name: makingFor.name,
+                distance: Math.max(0, Math.hypot(makingFor.x - self.x, makingFor.y - self.y) - makingFor.radius),
+              }
+            : undefined;
           readout.berth =
             nearestBerth && nearestBerth.distance <= LANDING_RANGE
               ? {
@@ -883,6 +953,10 @@ export function FlightView({
                   // The server refuses a fast approach, so the prompt says so
                   // rather than offering a landing that will be turned down.
                   tooFast: Math.hypot(self.vx, self.vy) > LANDING_SPEED,
+                  // Where a posted captain is turned away, L pays first.
+                  settles: tuning.law.postedRefusedIn.includes(system.security)
+                    ? liveRef.current.purse.composition
+                    : 0,
                 }
               : undefined;
 
@@ -1138,6 +1212,13 @@ function drawVeil(
   }
   if (veil.style.opacity !== '0') veil.style.opacity = '0';
 }
+
+/**
+ * How long the berth has to answer once the helm has asked it, in
+ * milliseconds. A berth that will not have the hull says so at once; past
+ * this the helm is the captain's again, with the refusal on the notice line.
+ */
+const HELM_ANSWER_MS = 1500;
 
 /** How close the hull must be to scoop, matching the server's own check. */
 const SCOOP_REACH = 85;

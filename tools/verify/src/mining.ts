@@ -12,7 +12,6 @@
 import { ColyseusSDK, type Room } from '@colyseus/sdk';
 import {
   LANDING_RANGE,
-  LANDING_SPEED,
   PROJECTILE_KIND,
   SERVER_MESSAGES,
   SystemState,
@@ -33,7 +32,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { brakeTo, fly, flyTo, profileOf } from './control.ts';
+import { comeAlongside, fly, flyTo, profileOf } from './control.ts';
 import { REPO_ROOT, sleep } from './harness.ts';
 
 const PORT = 2595;
@@ -187,8 +186,8 @@ async function main(): Promise<void> {
       : Number.POSITIVE_INFINITY;
     record(
       'a captain wakes within reach of the berth they were last at',
-      away <= berth.radius + 420,
-      `${Math.round(away)} units from ${berth.name}, which reaches ${berth.radius + 420}`,
+      away <= berth.radius + LANDING_RANGE,
+      `${Math.round(away)} units from ${berth.name}, which reaches ${berth.radius + LANDING_RANGE}`,
     );
 
     let landed = '';
@@ -377,11 +376,11 @@ async function main(): Promise<void> {
     // Six minutes, not five. A laden rig is the slowest thing that flies
     // here, the belt is a long way off the berth, and a run that ended 6,885
     // units short with the hull intact was a hull still on its way.
-    const home = await flyTo(room, flying, profile, berth.x, berth.y, berth.radius + 180, 360_000);
-    // In reach is not the same as slow enough: `flyTo` stops steering once
-    // the mark is inside its tolerance, and a berth refuses a hull that
-    // arrives at a hundred a second.
-    await brakeTo(room, flying, LANDING_SPEED / 2, 30_000);
+    // On the game's own helm, into the roads and slow. This flew to a
+    // written-out 180 units off the berth from when a berth reached 420: at
+    // 110 it stopped the hull seventy units outside the roads and reported
+    // that the cargo could not be flown home.
+    const home = await comeAlongside(room, flying, profile, berth, 360_000);
 
     clearInterval(watching);
 

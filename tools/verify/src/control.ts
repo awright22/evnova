@@ -9,12 +9,16 @@
 
 import { Predict, type Room } from '@colyseus/sdk';
 import {
+  LANDING_RANGE,
+  LANDING_SPEED,
   ShipInput,
+  arriveAt,
   content,
   decodeShareCode,
   deriveStats,
   isAimedAt,
   placeAll,
+  profileTracker,
   stepFlight,
   turnToward,
   type ShipProfile,
@@ -35,6 +39,11 @@ export function fly(room: Room<unknown, SystemState>, profile: ShipProfile) {
   const self = room.state.ships.get(room.sessionId);
   if (!self) return undefined;
 
+  // The server weighs a hull by its hold, its tanks and its damage. A
+  // harness that predicted with the figures it was handed at the start
+  // drifts from it by whatever it has taken aboard since.
+  const live = liveProfileOf(room);
+
   const predict = Predict.get(room, { mode: 'lerp', delay: 100 });
   const input = room.input({ type: ShipInput });
   predict.reconciler(self, {
@@ -43,7 +52,7 @@ export function fly(room: Room<unknown, SystemState>, profile: ShipProfile) {
     input,
     fields: ['x', 'y', 'vx', 'vy', 'angle', 'angVel'],
     step: (ctx, state, cmd) => {
-      stepFlight(state, cmd, profile, ctx);
+      stepFlight(state, cmd, live?.() ?? profile, ctx);
     },
   });
 
@@ -91,7 +100,26 @@ export function profileOf(room: Room<unknown, SystemState>): ShipProfile | undef
       : blueprints.get(self.blueprint)?.placements;
   if (!placements) return undefined;
 
-  return deriveStats(placeAll(placements, modules), tuning).profile;
+  return deriveStats(placeAll(placements, modules), tuning, {
+    cargo: self.laden,
+    propellant: self.fuel,
+  }).profile;
+}
+
+/** The same, kept current: asked each step, derived again only when it has changed. */
+function liveProfileOf(room: Room<unknown, SystemState>): (() => ShipProfile) | undefined {
+  const { blueprints, modules, tuning } = content();
+  const self = room.state.ships.get(room.sessionId);
+  if (!self) return undefined;
+
+  const placements =
+    self.hull !== ''
+      ? decodeShareCode(self.hull).placements
+      : blueprints.get(self.blueprint)?.placements;
+  if (!placements) return undefined;
+
+  const tracked = profileTracker(placeAll(placements, modules), tuning);
+  return () => tracked(room.state.ships.get(room.sessionId) ?? self);
 }
 
 /**
@@ -131,6 +159,51 @@ export async function flyTo(
     flying.input.data.turn = turnToward(me, bearing, profile);
     flying.input.data.thrust = closing && isAimedAt(me, bearing, 0.4) ? 1 : 0;
     flying.input.data.brake = !closing;
+    flying.input.data.firePrimary = false;
+    flying.input.data.fireSecondary = false;
+    flying.commit();
+    await sleep(16);
+  }
+
+  return false;
+}
+
+/**
+ * Bring the hull into a berth's roads, slow enough to be taken alongside.
+ *
+ * The game's own helm (`arriveAt`), which is what a captain's L key flies:
+ * it allows for the time a hull takes to come about, where `flyTo` above
+ * only gets a hull near a point. A berth's roads are a hundred units deep
+ * and a laden rig takes five hundred to stop.
+ */
+export async function comeAlongside(
+  room: Room<unknown, SystemState>,
+  flying: Controls,
+  profile: ShipProfile,
+  berth: { readonly x: number; readonly y: number; readonly radius: number },
+  timeoutMs: number,
+): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+
+  while (Date.now() < until) {
+    const me = room.state.ships.get(room.sessionId);
+    if (!me) return false;
+
+    const range = Math.hypot(berth.x - me.x, berth.y - me.y);
+    const speed = Math.hypot(me.vx, me.vy);
+    if (range <= berth.radius + LANDING_RANGE * 0.9 && speed <= LANDING_SPEED * 0.9) return true;
+
+    const helm = arriveAt(
+      me,
+      berth.x,
+      berth.y,
+      profile,
+      berth.radius + LANDING_RANGE * 0.6,
+      LANDING_SPEED * 0.8,
+    );
+    flying.input.data.turn = helm.turn;
+    flying.input.data.thrust = helm.thrust;
+    flying.input.data.brake = helm.brake;
     flying.input.data.firePrimary = false;
     flying.input.data.fireSecondary = false;
     flying.commit();

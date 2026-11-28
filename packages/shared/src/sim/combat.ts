@@ -614,3 +614,28 @@ export function flyingProfile(
     maxTurnRate: base.maxTurnRate * Math.max(0.25, scale),
   };
 }
+
+/**
+ * The profile a hull is flying on, kept current.
+ *
+ * A hull's handling changes while it flies: a module is shot away, a hold
+ * fills from a rock, tanks empty. The server and every client predicting the
+ * hull have to agree on it at every step, so they all ask this, which
+ * derives the profile again only when something it depends on has moved.
+ */
+export function profileTracker(
+  modules: readonly PlacedModule[],
+  tuning: Tuning,
+): (hull: { readonly moduleHp: Iterable<number>; readonly laden: number; readonly fuel: number }) => ShipProfile {
+  let signature = '';
+  let profile: ShipProfile | undefined;
+  return (hull) => {
+    const hp = [...hull.moduleHp];
+    const now = `${hp.join(',')}|${hull.laden}|${hull.fuel}`;
+    if (profile === undefined || now !== signature) {
+      signature = now;
+      profile = flyingProfile(modules, hp, tuning, { cargo: hull.laden, propellant: hull.fuel });
+    }
+    return profile;
+  };
+}

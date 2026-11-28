@@ -59,6 +59,8 @@ export interface HullArt {
   readonly nozzles: readonly Nozzle[];
   /** In placement order, the order the wire's module hit points come in. */
   readonly moduleRects: readonly ModuleRect[];
+  /** Where each manoeuvring thruster sits, in world units from the centre of mass. */
+  readonly thrusters: readonly { readonly x: number; readonly y: number }[];
 }
 
 /**
@@ -95,6 +97,12 @@ export function hullArtOf(
       width: module.width * CELL_METRES,
       height: module.height * CELL_METRES,
     })),
+    thrusters: modules
+      .filter((module) => module.def.type === 'thruster')
+      .map((module) => ({
+        x: (module.placement.x + module.width / 2 - com.x) * CELL_METRES,
+        y: (module.placement.y + module.height / 2 - com.y) * CELL_METRES,
+      })),
   };
 }
 

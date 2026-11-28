@@ -9,6 +9,7 @@
 
 import { useEffect, useState, type RefObject } from 'react';
 
+import { formatRange } from './bearings.ts';
 import './hud.css';
 
 /** The marked hull's state, which the spec asks the interface to show. */
@@ -65,7 +66,17 @@ export interface HudReadout {
   spoolProgress: number;
   landingProgress: number;
   /** The nearest berth within reach, which is what L lands at. */
-  berth: { name: string; distance: number; tooFast: boolean } | undefined;
+  berth:
+    | {
+        name: string;
+        distance: number;
+        tooFast: boolean;
+        /** Marks L will pay the Court to be let alongside here, or 0. */
+        settles: number;
+      }
+    | undefined;
+  /** The berth the hull is being taken in to on its own helm, and how far off. */
+  makingFor: { name: string; distance: number } | undefined;
   /**
    * A hull alongside that cannot run, and whether it can be boarded yet.
    *
@@ -224,6 +235,19 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
     );
   }
 
+  if (readout.makingFor) {
+    return (
+      <div className="hud__travel panel hud__travel--landing" role="status">
+        <span className="micro">Making for</span>
+        <span className="hud__travel-name">{readout.makingFor.name}</span>
+        <span className="micro">
+          <span className="data">{formatRange(readout.makingFor.distance)}</span> off &middot; any
+          helm key takes her back
+        </span>
+      </div>
+    );
+  }
+
   if (readout.prize) {
     return (
       <div className="hud__travel panel" role="status">
@@ -246,7 +270,16 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
         <span className="micro">In reach</span>
         <span className="hud__travel-name">{readout.berth.name}</span>
         {readout.berth.tooFast ? (
-          <span className="micro hud__travel-hint">Too fast to come alongside</span>
+          <span className="micro hud__travel-hint">
+            Too fast to come alongside &middot; <kbd className="hud__key">L</kbd> and she is
+            brought to
+          </span>
+        ) : readout.berth.settles > 0 ? (
+          <span className="micro hud__travel-hint">
+            <kbd className="hud__key">L</kbd> settles{' '}
+            <span className="data">{formatMarks(readout.berth.settles)}</span> with the Court and
+            comes alongside
+          </span>
         ) : (
           <span className="micro">
             <kbd className="hud__key">L</kbd> to come alongside

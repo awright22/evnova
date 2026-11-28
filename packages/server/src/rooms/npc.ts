@@ -12,7 +12,9 @@
 
 import {
   Rng,
+  content,
   isAimedAt,
+  leadPoint,
   shortestArc,
   turnToward,
   type FlightCommand,
@@ -64,17 +66,10 @@ export interface NpcWorld {
   stationOf(selfId: string): { x: number; y: number };
   /** Structure remaining on a hull, 0..1. */
   integrityOf(id: string): number;
+  /** Speed of the fastest unguided round a hull fires, or 0 if it has no gun. */
+  muzzleSpeedOf(id: string): number;
   now(): number;
 }
-
-/** Distance an Unlettered captain closes to before opening fire. */
-const ENGAGE_RANGE = 1100;
-
-/** Closer than this and they peel off rather than ram. */
-const BREAK_OFF_RANGE = 260;
-
-/** Structure below which they disengage and run. */
-const RETREAT_INTEGRITY = 0.35;
 
 /**
  * A hunter: closes on the nearest candidate, keeps its nose on the mark while
@@ -91,9 +86,15 @@ function hunter(
   options: { readonly holdsStation: boolean },
 ): NpcPilot {
   const rng = new Rng(`npc:${seed}`);
+  // How they fight is data (`tuning.npc`), read once: a pilot does not
+  // change its mind about range halfway through a pass.
+  const { engageRange, breakOffRange, retreatIntegrity, leadFraction, aimWander, aimTolerance } =
+    content().tuning.npc;
   // A little variation so a wing does not fly as one body.
-  const preferredRange = ENGAGE_RANGE * rng.range(0.75, 1.15);
+  const preferredRange = engageRange * rng.range(0.75, 1.15);
   const aggression = rng.range(0.8, 1.2);
+  /** Where this pilot's hand is in its wander, so no two sway together. */
+  const sway = rng.range(0, Math.PI * 2);
 
   let markId = '';
   let reconsiderAt = 0;
@@ -124,7 +125,7 @@ function hunter(
       const bearing = Math.atan2(dy, dx);
 
       // Badly hurt: turn away and burn.
-      if (world.integrityOf(id) < RETREAT_INTEGRITY) {
+      if (world.integrityOf(id) < retreatIntegrity) {
         const away = bearing + Math.PI;
         return {
           turn: turnToward(self, away, profile),
@@ -136,17 +137,48 @@ function hunter(
         };
       }
 
-      const aimed = isAimedAt(self, bearing, 0.22);
+      // Where to point. Part of the way from where the mark is to where a
+      // round would meet it, and never quite steady: aimed at the bare
+      // bearing they could not hit anything crossing them at walking pace,
+      // and aimed at the whole lead with a still hand they hit with nearly
+      // every round, which a starter does not survive. The fraction and the
+      // wander are what was measured between the two.
+      let aim = bearing;
+      const muzzle = world.muzzleSpeedOf(id);
+      if (muzzle > 0 && leadFraction > 0) {
+        const lead = leadPoint(
+          self.x,
+          self.y,
+          mark.x,
+          mark.y,
+          mark.vx - self.vx,
+          mark.vy - self.vy,
+          muzzle,
+        );
+        const full = Math.atan2(lead.y - self.y, lead.x - self.x);
+        aim = bearing + shortestArc(bearing, full) * leadFraction;
+      }
+      aim += aimWander * Math.sin(now / 700 + sway);
+
+      const aimed = isAimedAt(self, aim, aimTolerance);
       const inRange = range <= preferredRange;
 
-      // Too close: keep the nose on the mark but stop closing, so the pass
-      // reads as a fighting turn rather than a collision.
-      const closing = range > BREAK_OFF_RANGE;
+      // Too close: stop closing, and keep the nose coming round. Never the
+      // brake: it flies the hull itself and throws the turn away, so a raider
+      // that reached its mark used to stop dead beside it, pointing wherever
+      // it happened to be pointing, for as long as the mark sat still.
+      const closing = range > breakOffRange;
+      // Whether the gap is opening, so a mark that runs is followed.
+      const opening =
+        (mark.vx - self.vx) * Math.cos(bearing) + (mark.vy - self.vy) * Math.sin(bearing) > 0;
 
       return {
-        turn: turnToward(self, bearing, profile),
-        thrust: closing && !inRange && Math.abs(shortestArc(self.angle, bearing)) < 0.8 ? 1 : 0,
-        brake: !closing,
+        turn: turnToward(self, aim, profile),
+        thrust:
+          closing && (!inRange || opening) && Math.abs(shortestArc(self.angle, bearing)) < 0.8
+            ? 1
+            : 0,
+        brake: false,
         firePrimary: aimed && range <= preferredRange * aggression,
         fireSecondary: aimed && range <= preferredRange * 1.6,
         target: markId,

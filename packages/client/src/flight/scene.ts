@@ -245,6 +245,8 @@ const ARC_CENTRE = -0.275;
 const RING_RADIUS_PX = 55;
 /** How fast space runs past at the top of a spool, in pixels a second, for the motes. */
 const WARP_STREAK = 9000;
+/** Jets a second from each thruster while the helm is over. */
+const JET_RATE = 34;
 /** Dashes in a berth's roads. */
 const ROADS_DASHES = 96;
 /** How much smaller a hull is drawn when it is down on a berth's world. */
@@ -300,6 +302,10 @@ export class Scene {
   private approach = 0;
   private readonly sightings = new Map<string, Sighting>();
   private launched = false;
+  /** Which way the captain's own helm is over, for the jets. */
+  private helm: -1 | 0 | 1 = 0;
+  /** A jet is owed when this passes one, so the rate does not ride the frame rate. */
+  private jetDue = 0;
   /** For what is only ever looked at: when a leak puffs, which way dust flies. */
   private readonly fxRng = new Rng('scene:fx');
   /** Beams draw over hulls and rounds, under the brackets and readouts. */
@@ -614,6 +620,7 @@ export class Scene {
       node.lit.light(Math.atan2(-frame.y, -frame.x), frame.angle);
       node.lit.wreck(frame.writtenOff ? 1 : 0);
       this.drawPlume(node, frame.writtenOff ? 0 : frame.throttle, dtMs, frame.writtenOff);
+      if (frame.isSelf && !frame.writtenOff) this.drawJets(node, frame, dtMs);
       this.drawShield(node, dtMs);
     }
 
@@ -1338,6 +1345,43 @@ export class Scene {
       width: this.width,
       height: this.height,
     };
+  }
+
+  /** Which way the captain's own helm is over this frame. */
+  setHelm(turn: -1 | 0 | 1): void {
+    this.helm = turn;
+  }
+
+  /**
+   * The captain's own manoeuvring jets, while the helm is over.
+   *
+   * A thruster ahead of the centre of mass pushes the bow the way the hull
+   * is turning and one astern pushes the stern the other way, so each fires
+   * out of the side it is pushing away from. Only the captain's own: nobody
+   * else's helm is on the wire.
+   */
+  private drawJets(node: ShipNode, frame: ShipFrame, dtMs: number): void {
+    if (this.helm === 0 || !this.effects || node.art.thrusters.length === 0) return;
+    this.jetDue += (dtMs / 1000) * JET_RATE;
+    if (this.jetDue < 1) return;
+    this.jetDue = 0;
+
+    const cos = Math.cos(frame.angle);
+    const sin = Math.sin(frame.angle);
+    for (const thruster of node.art.thrusters) {
+      // Positive turn swings the bow toward the hull's own +y.
+      const side = (thruster.x >= 0 ? -1 : 1) * this.helm;
+      const lx = thruster.x;
+      const ly = thruster.y + side * 2.5;
+      const out = frame.angle + (side * Math.PI) / 2;
+      this.effects.jet(
+        frame.x + lx * cos - ly * sin,
+        frame.y + lx * sin + ly * cos,
+        out,
+        frame.vx,
+        frame.vy,
+      );
+    }
   }
 
   /** The captain's own hull has just come off a berth, so it is drawn coming up. */

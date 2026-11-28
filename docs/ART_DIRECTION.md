@@ -266,13 +266,16 @@ ships, projectiles — is never reduced.
 
 `--void` with, back to front:
 
-1. **Star layer 3** — 1px points, 0.08 parallax, opacity 0.35, ~900 per screen.
-2. **Star layer 2** — 1–2px points, 0.18 parallax, opacity 0.6, ~400.
-3. **Star layer 1** — 2px points with a faint cross flare, 0.35 parallax,
-   opacity 0.9, ~120.
-4. **Dust** — drifting 1px motes, 0.65 parallax, opacity 0.25, additive.
-5. **Nebula** — a shader field in the region hue: two octaves of value noise,
-   domain-warped, 0.5 parallax, screen-blended at 0.22. Never a linear gradient.
+1. **Nebula, far** — a fragment shader's fBm (five octaves, domain-warped,
+   periodic so it tiles) run once into a 1024px texture in the region hue and
+   tiled at 0.03 parallax. Never a linear gradient, and never run per frame.
+2. **Nebula, near** — the same, a second field at 0.09 parallax, with dark
+   lanes cut through it so the sky has depth rather than a wash.
+3. **Stars, three depths** — soft points, the nearest with a faint cross
+   flare, at 0.08, 0.18 and 0.35 parallax.
+4. **Motes** — 48 points near the camera that draw out into short streaks
+   along the hull's velocity: what says the hull is moving when there is
+   nothing else on the glass. Still under reduced motion.
 
 The system's star tints all scene lighting and casts a directional rim on every
 hull from the star's actual position.
@@ -357,25 +360,40 @@ metal multiplied by (0.62, 0.66, 0.72). Judge a change on the hull sheet
 
 ### Effect recipes
 
-**Engine plume.** Length `18 + 46 × throttle` px, additive, core
-`--amber-bright` to edge at 35% alpha, 2px turbulence at 12Hz, 1px bloom pass.
-Cuts to a 6px idle glow over 90ms.
+Every particle is a textured sprite from one atlas drawn in code (soft glow,
+spark, three smoke puffs, ring, four debris chunks, flame, two scorches,
+canister, shield crescent), additive for light and normal for smoke and
+debris, from a pool of 3,000. Graphics quality thins the counts and never
+changes what happens.
 
-**Projectile trail.** 8-segment ribbon fading to zero over 140ms, width 3px →
-0.5px, additive in the weapon's colour.
+**Engine plume.** One flame to a nozzle: an envelope in `--amber`, a hot core
+inside it toward white at 62% of its length, and a glow at the throat that
+never quite goes out. Length `18 + 46 × throttle`, with a 12Hz flutter of 6%
+and a slower breath of 3%. Additive, drawn under the hull so the nozzle
+overlaps it.
 
-**Shield hit.** A ripple centred on the impact point: an expanding arc clipped to
-the shield ellipse, 180ms, `--shield` at 0.8 alpha fading out, with a 6px
-chromatic smear along the contact normal.
+**Rounds.** A glint at the head and a short streak behind it in the weapon's
+colour. A missile leaves a hot point cooling into a thread of smoke. The
+first frame a round is seen, a muzzle flash where it left: a glow and one
+fast spark along the bearing, with a puff of smoke for a heavy gun.
 
-**Hull hit.** 10 radial sparks over 220ms, a 2px white flash for one frame, and a
-persistent 4px scorch decal.
+**Shield hit.** Nothing is drawn while a shield is merely up. Struck, a
+crescent flares across the stretch facing the round and a faint shell shows
+round the rest, falling away over 260ms, with a glow at the contact and a few
+sparks thrown *along* the shield, not out from it: the round did not get
+through. All `--shield`.
 
-**Explosion, by stages.** Flash (one frame, white, 1.6× hull radius) → fireball
-(220ms, `--amber-bright` → `--danger` → smoke, additive) → sparks (30 particles,
-500ms) → tumbling debris (4–9 module-shaped pieces with angular velocity, 2.5s)
-→ shockwave (1px expanding ring with refraction, 320ms) → smoke (1.8s, 0.3
-alpha). Scale durations by `0.8 + 0.4 × hullSize`.
+**Hull hit.** A white flash, sparks fanned along the surface normal, a wisp of
+smoke. The module that took it keeps a scorch for as long as it is hurt,
+darker and wider the worse it is, with an ember under it when it is nearly
+gone; a hull with a module out vents smoke from it as it flies.
+
+**Explosion, by stages.** Flash (white, 1.6× hull radius) → fireball
+(`--amber-bright` cooling through an ember orange to a dark cinder, then
+smoke) → sparks → tumbling debris that keeps the wreck's momentum → a thin
+shockwave ring → smoke. Scale durations by `0.8 + 0.4 × hullSize`. **Fire
+cools to ember, never to `--danger`:** that red is a signal and means a
+hostile, and a fireball in it read as pink.
 
 **Beam.** A line from the muzzle along the mount's bearing for as long as the
 trigger is down. A core of 1.9px at full level in the weapon's colour mixed
@@ -398,22 +416,77 @@ damage landing — it is shorter, smaller and radial where a hull hit is fanned
 along a normal, and **it never shakes the camera**, since a shake is precisely
 what says the hull took it.
 
-**Hyperjump.** Spool: a rising ring and radial streaks building over 4s.
-Release: the scene stretches along the jump axis over 260ms with chromatic
-separation, then a white wipe. Arrival: the reverse over 320ms.
+**Hyperjump.** Four beats.
+*Spool* (4s, the server's own progress): an amber ring closes on the hull from
+3.4× to 1.2× its size with sixteen ticks turning round it faster as it goes,
+and thirty streaks fall inward from every side. The camera leans in 7%.
+Another captain's spool shows the ring only.
+*Release* (the last tenth): the whole view stretches along the heading and
+goes to `--text-primary`, instruments and all.
+*The lane* (at least 700ms, however fast the link): the hull steady in the
+middle on the heading it jumped on, the sky drawn out into lines along that
+heading in three depths, tinted toward the nebula of the region ahead, with
+the destination named where the spool's bar stood. Under reduced motion it
+is one still frame.
+*Arrival*: the far sky comes up out of the same white over 320ms. With motion
+held back there is no white anywhere in the sequence, only fades from
+`--void`.
+Seen from outside, a lane taking or releasing a hull is a hard white point, a
+ring opening off it and light drawn out along the heading, in white and
+`--shield`: never amber, which is something the captain themselves is doing.
+
+**Landing and launch.** Taken alongside (2.2s): the camera leans in 30%, the
+hull is drawn going down onto its berth's world — eased across to the middle
+of it and to about half size — and an iris closes on it to `--void`. Off a
+berth, an iris opens from the hull and the hull is drawn coming up off the
+world over 900ms. Other hulls do the same, fading into the world as they go
+down. Each berth's **roads** are a hairline ring of 96 dashes at the landing
+range, `--rule` until the captain's hull is inside them and `--amber` then.
+
+**Bearings.** A chevron for each berth, the marked hull and anybody sailing in
+convoy, on a ring round the hull (33% of the glass wide, 26% high, clear of
+every corner panel), only while its subject is out of sight, with a name and
+a two-figure range. `--text-muted` for a berth and `--text-secondary` for the
+nearest, `--amber` for a mark, `--danger` for a hostile mark, `--amber-dim`
+for a convoy.
 
 ### Camera
 
 Smooth follow, 120ms time constant. Velocity look-ahead of `velocity × 0.35s`,
-clamped to 220px. Zoom eases 1.0 at rest → 0.82 at top speed. Impact shake peaks
-at 6px decaying over 220ms, and is disabled under reduced motion.
+clamped to 220px. Zoom eases 1.0 at rest → 0.82 at top speed, and leans in 7%
+through a spool and 30% through a landing. Impact shake peaks at 6px decaying
+over 220ms. Shake and lean are both off under reduced motion.
 
-### Planets and port vistas
+### Worlds, rocks and port vistas
 
-Procedural shader planets: a lit sphere with a terminator softened by an
-atmosphere shell, two-octave surface noise, night-side lights where the port is
-inhabited, and a thin atmospheric rim lit by the system star. Never a
-photograph.
+**Worlds.** Each berth stands on a world of one of five kinds, set in data with
+how much of its night side is lit and whether a habitat ring circles it:
+*terra* (seas, coasts, relief shaded from the terrain's own gradient, cloud),
+*arid* (strata and dune fields), *ice* (fracture lines), *gas* (banded, with
+storms) and *moon* (cratered, airless). One fragment shader over 3D noise on
+the sphere, lit from the system's star where it actually lies, with an
+atmosphere at the limb where there is one and town lights on the dark side
+where the berth is inhabited. The axis is leaned 55–80° toward the viewer: a
+world seen from above its orbital plane would be seen pole-on, with a gas
+giant's bands as rings round a centre. Run once into a texture when a system
+opens and drawn as a sprite. A berth's world is the same on every client and
+after every restart: everything about it comes from its data and a seed on
+its id.
+
+**Rocks.** The same approach at their own scale: an irregular lit body with
+facets and craters, ore-dark or ice-pale by what it holds, dulling and
+shrinking as it is worked.
+
+**Port vista.** The berth's own world from close above, through the same
+shader looking at a stretch of its limb, under its region's sky, with the
+terminator across it. The gantry and the star's glare are drawn over it.
+
+**The title.** The Bourse's world in the Home Roads with a convoy under burn
+crossing in front of it, drawn by the flight view's own shaders in three
+layers (sky, world, convoy) that drift at different rates. The doors do not
+wait for it, and it holds still under reduced motion.
+
+Never a photograph, anywhere.
 
 ---
 
@@ -484,24 +557,25 @@ cell is unfinished work. Minimum two channels per row.
 | Event | Visual | Audio | Motion |
 |---|---|---|---|
 | Thrust | Plume extends, engine glow blooms | Engine loop rate and gain rise | Camera zooms toward 0.82, look-ahead extends |
-| Turn | Maneuvering jets puff on the outboard side | Short thruster hiss, panned to the jet | Hull rolls 4° into the turn |
-| Fire gun | Muzzle flash, tracer with trail | Dry mechanical report | 2px recoil along the barrel axis |
+| Turn | Pale jets from each thruster, out of the side it pushes away from, for as long as the helm is over | Short thruster hiss, panned to the jet | The hull itself coming round |
+| Fire gun | Muzzle flash where the round left, a glint and a streak in flight | Dry mechanical report | A restrained kick of the camera per volley |
 | Fire turret | Barrel swings to lead, muzzle flash | Softer report, slight pitch variance | Turret rotation eased over 120ms |
 | Fire missile | Rack door, launch bloom, thick trail | Rail clunk then a receding roar | 3px launch shove, rack count decrements |
 | Hit dealt | Impact spark on the target, damage ticks | Confirming thud, pitched by damage | Crosshair pips flare outward 120ms |
 | Hold a beam | Line from the muzzle, energy running along it, brighter where it lands | Continuous hum, gaining a rasp while it is on something | Rises over `--motion-instant`, falls over `--motion-quick`; length never animates |
 | Cut into rock | The same line, ending on a rock; the rock dulls and shrinks as it goes | The held hum with its rasp open, as on any hull | Hold ring round the rock being worked |
 | Point defense intercepts | 80ms `--shield` flash and five small radial sparks where the round was | Short dry snap, quieter than a gun | No shake: a shake says the hull took it |
-| Hit taken on shields | Shield ripple at the impact point | Resonant shield ring | 2px shake, shield bar pulses |
-| Hit taken on hull | Sparks, white flash, scorch decal | Dull structural bang | 5px shake, hull bar pulses `--danger` |
-| Module disabled | Module greys, vents, status tile darkens | Power-down whine, warning chirp | Tile flips to its disabled face, 160ms |
+| Hit taken on shields | A crescent flares across the stretch struck and falls away; sparks thrown along it | Resonant shield ring | 2px shake, shield bar pulses |
+| Hit taken on hull | Sparks, white flash, a scorch on the module that took it that darkens as it worsens | Dull structural bang | 5px shake, hull bar pulses `--danger` |
+| Module disabled | Its scorch at its darkest with an ember under it; it vents smoke as the hull flies | Power-down whine, warning chirp | Smoke trails off astern |
 | Ship written off | Full staged explosion, debris, canisters | Layered boom by hull size, debris patter | 6px shake, 180ms slow-motion dip |
 | Target acquired | Bracket snaps on, range and bars appear | Soft two-tone lock | Bracket scales 1.3 → 1.0 over 120ms |
-| Jump spool | Rising ring, radial streaks, countdown | Rising harmonic spool, 4s | Ring rotates, HUD edges pull inward |
-| Jump | Scene stretches, chromatic split, white wipe | Spool releases into a deep whump | 260ms stretch along the jump axis |
-| Arrival | Reverse wipe, lane beacon flares | Arrival chime, ambience crossfades | 320ms settle, 2px overshoot |
-| Land | Approach vista, berth lights, iris to port | Docking clamps, hull creak, ambience shift | 200ms iris, HUD retracts upward |
-| Launch | Berth recedes, HUD deploys | Clamps release, engine spins up | 200ms iris out, HUD slides down |
+| Jump spool | Amber ring closing on the hull, ticks turning round it, streaks falling inward; the bar and the destination's name | Rising harmonic spool, 4s | Ring closes and turns faster; camera leans in 7% |
+| Jump | The view stretches along the heading into white; then the lane: the hull steady, the sky in lines, the destination named | Spool releases into a deep whump | Stretch over the spool's last tenth; lines run aft for at least 700ms |
+| Arrival | The far sky comes up out of white, on the heading jumped on, the principal berth ahead | Arrival chime, ambience crossfades | 320ms fade |
+| Land | The hull drawn going down onto its berth's world; an iris closes on it; the berth, with its world behind it | Docking clamps, hull creak, ambience shift | Camera leans in 30% over the 2.2s approach |
+| Launch | An iris opens from the hull, drawn coming up off the world | Clamps release, engine spins up | 420ms iris, 900ms lift |
+| Make for a berth | "Making for", the berth and its range where the travel prompt stands; the roads light when she is inside them | Engine and thrusters, exactly as when flown by hand | The hull flies itself in and comes about in time; any helm key takes it back |
 | Buy at the Staple | **The stamp** on the order; marks tick down | Paper, mechanism, low thud | Stamp sequence, 260ms; counter rolls |
 | Sell at the Staple | **The stamp** on the order; marks tick up | Paper, mechanism, low thud | Stamp sequence; hold indicator shrinks |
 | Insufficient funds | Marks readout flashes `--danger`, field outlines | Flat error buzz, no thud | Stamp control shakes 3px twice, 160ms |
@@ -510,7 +584,7 @@ cell is unfinished work. Minimum two channels per row.
 | Commission accepted | **The stamp** on the commission; objective docks | Paper, mechanism, low thud | Stamp sequence; objective slides in |
 | Commission complete | Objective ticks; payment itemised, less the fee | Resolving two-note chime | Objective lifts out, marks roll |
 | Chat message | Line appears in the overlay, tab marks unread | Quiet tick, interface bus | Line fades up 4px over 120ms |
-| Player enters system | Radar contact appears, Register line added | Distant beacon ping | Contact scales in over 120ms |
+| Player enters system | A lane's flash where they came out of it; radar contact; a bearing if they sail in convoy | Distant beacon ping | White point, ring and light drawn out astern, 460ms |
 | Posted by the Prize Court | Status chip turns `--danger`; composition shown | Low two-tone alert; music ducks | Chip wipes in from the HUD edge, 160ms |
 | Cutting rock | Held beam on the rock, dust at the cut, rock wears | Low grinding hum, held | Rock shrinks and dulls as it is worked |
 | Hold filled while cutting | The line says the bays are full; the beam runs on | The rig's hum, unchanged | Notice fades up 120ms |
@@ -672,5 +746,40 @@ whenever an unintended look appears, then fix it.
   because the cell holding them was given `display: flex` and left the table's
   layout. A control that acts on a row has to sit inside it. The flex belongs
   on a wrapper inside the cell. *(Seen in the first Staple capture. Fixed.)*
+
+- *Posterised planets* — worlds drawn from a few flat bands of colour on a
+  canvas, with a hard terminator. They read as clip art beside a lit hull.
+  Worlds are shaded per pixel and baked. *(Deep pass. Fixed.)*
+
+- *Flat-polygon rocks* — an asteroid as one filled outline. *(Deep pass.
+  Fixed: a lit body, baked.)*
+
+- *A permanent shield ring* — a circle round every shielded hull all the
+  time, which read as a selection marker and hid the hull's own outline. A
+  shield is drawn where and when it is struck. *(Deep pass. Fixed.)*
+
+- *Primitive particles* — sparks as squares and explosions as flat circles.
+  Every particle is a textured sprite. *(Deep pass. Fixed.)*
+
+- *Fire in the danger colour* — a fireball cooling to `--danger` read as
+  pink, and red means a hostile. Fire cools to ember and cinder. *(Deep pass.
+  Fixed.)*
+
+- *A clamped tile* — a tiling texture whose sampler was never told to repeat
+  smears its edge pixels into streaks across the sky. A texture's style
+  changed after it has been drawn into needs `style.update()`. *(Deep pass.
+  Fixed.)*
+
+- *Speed lines as rain* — too many motes, too long, at too high an alpha, fall
+  across the glass like weather. Forty-eight, short and faint. *(Deep pass.
+  Fixed.)*
+
+- *A hull crowding a title* — the title's convoy drawn at flight scale times
+  two filled the middle of the page and overlapped itself. Smaller than the
+  world, and apart. *(Deep pass. Fixed.)*
+
+- *An instrument on a blank sheet* — a notice headed "Refused" that was a
+  dividend; a ticket's card and a chat box left standing on a whiteout. What
+  is drawn over the sky is drawn over everything. *(Deep pass. Fixed.)*
 
 *(Reviewed and extended after each screen is first captured.)*

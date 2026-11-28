@@ -295,13 +295,26 @@ export class Exchange {
         //    enormous build does not reprice a company for good; a sustained
         //    change does move it.
         const earned = banked.get(company.ticker) ?? 0;
+        // What the company makes whether or not anybody is watching. It
+        // moves the price and nothing else: it is not set aside for a
+        // dividend below, because no captain's trade produced it.
+        //
+        // A company the Reach's own freight also earns for has that on top,
+        // so its going concern is the share in the data. One that earns only
+        // when a captain builds, insures or salvages has nothing on top, and
+        // its going concern is the whole of what it opened on: otherwise it
+        // would open at a price it could only fall from.
+        const freighted = company.earns.some(
+          (rule) => rule.kind === 'goods-sold' || rule.kind === 'freight',
+        );
+        const standing = company.openingEarnings * (freighted ? exchange.goingConcern : 1);
         // Never below its going concern: a company that sells nothing this
         // week still owns its yards, its berths and its contracts, and a
         // listing that decays to the value floor and then spikes many times
         // over on one order is not a market anybody can read.
         const smoothed = Math.max(
           company.openingEarnings * exchange.earningsFloor,
-          smooth(row.smoothedEarnings, earned, exchange.smoothing),
+          smooth(row.smoothedEarnings, earned + standing, exchange.smoothing),
         );
 
         // 2. The house trader moves the price part of the way toward fair

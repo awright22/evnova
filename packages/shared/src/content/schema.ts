@@ -372,6 +372,22 @@ export const Tuning = z.object({
     standingCost: z.number().nonnegative(),
     prizePremium: z.number().min(0).max(0.5),
   }),
+  npc: z.object({
+    /** Distance a hunter closes to before it opens fire. */
+    engageRange: z.number().positive(),
+    /** Closer than this it stops closing. */
+    breakOffRange: z.number().positive(),
+    /** Structure below which it turns away and runs, 0..1. */
+    retreatIntegrity: z.number().min(0).max(1),
+    /** How much of the lead on a moving mark it lays off, 0..1. */
+    leadFraction: z.number().min(0).max(1),
+    /** How far its aim sways either side, radians. */
+    aimWander: z.number().min(0),
+    /** How near its aim it has to be to fire, radians. */
+    aimTolerance: z.number().positive(),
+    /** The furthest from a hunter's station a hull may be and still be its mark. */
+    leash: z.number().positive(),
+  }),
   commissions: z.object({
     /**
      * The bond on a consignment, as a multiple of what the goods are worth
@@ -419,6 +435,14 @@ export const Tuning = z.object({
      * what it opened on. Its going concern, below the trading.
      */
     earningsFloor: z.number().min(0).max(1),
+    /** What of a captain's purchase at a Staple is the producer's earnings, 0..1. */
+    salesShare: z.number().min(0).max(1),
+    /**
+     * The share of its opening earnings a company makes with no captain
+     * anywhere near it, 0..1: its own hulls, yards and contracts. Folded into
+     * the smoothed figure every tick and never paid out as a dividend.
+     */
+    goingConcern: z.number().min(0).max(1),
     /** Most of a float one captain may hold. */
     holdingCap: z.number().positive().max(1),
     /** Most of a pool's shares one order may take. */
@@ -469,6 +493,10 @@ export const Tuning = z.object({
     compositionPerWriteOff: z.int().nonnegative(),
     /** Marks the Court pays a captain for any of the Unlettered written off. */
     headMoney: z.int().nonnegative(),
+    /** Damage to one lawful hull the Court lets pass as an accident. */
+    strayDamage: z.number().nonnegative(),
+    /** And the seconds it has to fall within to be one. */
+    strayWindowSeconds: z.number().positive(),
     /** Security levels whose berths turn a posted captain away. */
     postedRefusedIn: z.array(SecurityLevel),
     weightBySecurity: z.object({

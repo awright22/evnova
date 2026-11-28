@@ -226,7 +226,10 @@ describe('write-off', () => {
   });
 
   it('writes the hull off when structure falls past the threshold', () => {
-    const hp = placed.map((m, i) => (placed[i]!.def.type === 'bridge' ? m.def.hitPoints : 0));
+    // The bridge still stands, so it is the structure rule and not the
+    // bridge rule that decides. Barely stands: a sound bridge is a good part
+    // of a small hull's structure, and would hold it above the line alone.
+    const hp = placed.map((_, i) => (placed[i]!.def.type === 'bridge' ? 1 : 0));
     expect(isWrittenOff(placed, hp, tuning)).toBe(true);
   });
 });

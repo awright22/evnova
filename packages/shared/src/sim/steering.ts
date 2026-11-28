@@ -91,3 +91,69 @@ export function seekPoint(
     brake: false,
   };
 }
+
+/**
+ * Fly to a ring round a point and be slow when inside it.
+ *
+ * The helm a berth's pilot would keep: make for the world, come about in
+ * time, and be under `arriveSpeed` inside `arriveWithin` of it.
+ *
+ * It steers by velocity and not by position. At every distance there is a
+ * speed toward the berth worth having — the most that can still be shed in
+ * the room that is left, after the time the hull takes to come right about —
+ * and the helm burns along whatever separates the hull's velocity from that.
+ * So it kills a drift across the berth as readily as it brakes into it, and a
+ * hauler that takes four seconds to turn through half a circle starts turning
+ * eight hundred units sooner than a hull that takes one. `seekPoint` reckons
+ * without the turn, which is fine for arriving somewhere near a point and
+ * sails a heavy hull straight through a ring a hundred units deep.
+ */
+export function arriveAt(
+  body: FlightBody,
+  x: number,
+  y: number,
+  profile: ShipProfile,
+  arriveWithin: number,
+  arriveSpeed: number,
+): { turn: -1 | 0 | 1; thrust: 0 | 1; brake: boolean } {
+  const dx = x - body.x;
+  const dy = y - body.y;
+  const distance = Math.hypot(dx, dy);
+  const outside = distance - arriveWithin;
+  const speed = Math.hypot(body.vx, body.vy);
+
+  // Inside the ring: nothing to do but be slow enough.
+  if (outside <= 0 || distance < 1e-6) {
+    return { turn: 0, thrust: 0, brake: speed > arriveSpeed * 0.8 };
+  }
+
+  const ux = dx / distance;
+  const uy = dy / distance;
+
+  // Coming right about: the sweep, and getting the spin up and off again.
+  const turnRate = Math.max(0.15, profile.maxTurnRate);
+  const about = Math.PI / turnRate + turnRate / Math.max(0.05, profile.turnAccel);
+  // Not the whole of the engine: the hull is never quite square to the burn.
+  const burn = profile.thrustAccel * 0.85;
+  // The most speed that can still be shed: v * about + (v^2 - slow^2) / 2a = room.
+  const most =
+    -burn * about
+    + Math.sqrt(burn * burn * about * about + 2 * burn * outside + arriveSpeed * arriveSpeed);
+  const wanted = Math.min(profile.topSpeed * 0.98, Math.max(arriveSpeed * 0.9, most));
+
+  // What the velocity ought to be, and what separates the hull's from it.
+  const ex = ux * wanted - body.vx;
+  const ey = uy * wanted - body.vy;
+  const slack = Math.max(6, profile.topSpeed * 0.04);
+  if (Math.hypot(ex, ey) <= slack) {
+    // On the curve: coast, with the bow on the berth.
+    return { turn: turnToward(body, Math.atan2(uy, ux), profile), thrust: 0, brake: false };
+  }
+
+  const aim = Math.atan2(ey, ex);
+  return {
+    turn: turnToward(body, aim, profile),
+    thrust: isAimedAt(body, aim) ? 1 : 0,
+    brake: false,
+  };
+}

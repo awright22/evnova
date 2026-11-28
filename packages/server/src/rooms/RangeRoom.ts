@@ -406,6 +406,7 @@ export class RangeRoom extends Room<{
             : undefined,
         stationOf: () => this.centre,
         integrityOf: (hullId) => this.runtimes.get(hullId)?.integrity ?? 0,
+        muzzleSpeedOf: (hullId) => this.runtimes.get(hullId)?.muzzleSpeed ?? 0,
         now: () => this.clock.elapsedTime,
       });
       ship.target = decision.target;
