@@ -423,3 +423,77 @@
   color: var(--danger);
   font-variant-numeric: tabular-nums;
 }
+
+/* --- Bearings ------------------------------------------------------------- */
+
+/*
+ * Chevrons on a ring round the hull, toward what is off the glass. Under the
+ * instruments, over the sky, and nothing in it takes the pointer.
+ */
+.bearings {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bearing {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  will-change: transform;
+}
+
+/* West of the hull the label hangs to the left of its chevron. */
+.bearing--west {
+  flex-direction: row-reverse;
+}
+
+/* A solid arrowhead, drawn pointing east and turned to its bearing. */
+.bearing__chevron {
+  flex: none;
+  width: 9px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%);
+}
+
+.bearing__label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-0-5);
+  padding: 1px var(--space-0-5);
+  background: color-mix(in srgb, var(--void) 62%, transparent);
+  font-family: var(--font-condensed);
+  font-size: var(--size-micro);
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.bearing__range {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.bearing[data-tone='nearest'] {
+  color: var(--text-secondary);
+}
+
+.bearing[data-tone='mark'] {
+  color: var(--amber);
+}
+
+.bearing[data-tone='hostile'] {
+  color: var(--danger);
+}
+
+/* The scope's own colour for a captain sailing with this one. */
+.bearing[data-tone='convoy'] {
+  color: var(--amber-dim);
+}

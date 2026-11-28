@@ -252,36 +252,133 @@
 /*
  * The title.
  *
- * One plate on the void, left of centre, with the name set at display size
- * and everything else small under it. No art behind it: the flight view is
- * the art, and a title screen that tried to compete with it would lose.
- */
-/*
- * Centred, not cornered.
+ * A sky from the game itself, and one plate on it to the left of the world
+ * with the name at display size and everything else small under it. The
+ * plate used to stand alone on the void, on the grounds that the flight view
+ * was the art and a title competing with it would lose; the picture behind it
+ * now is the flight view's own, so there is nothing to compete with.
  *
- * The plate was vertically centred and horizontally left against the page
- * padding, which reads as a deliberate editorial setting at 1280 and as a
- * dialog that failed to centre at 2880: a card in the bottom-left of an
- * otherwise empty field, and it is the first thing a player sees. The plate
- * keeps its own left-aligned text and amber rule; what changes is that it
- * sits in the middle of the page rather than against its edge.
+ * The plate sits on the left third whatever the width. Alone on an empty
+ * field that read, at 2880, as a dialog that had failed to centre; with a
+ * world filling the right of the page it is the other half of a composition.
  */
 .title {
+  position: relative;
   display: grid;
   align-content: center;
-  justify-content: center;
+  justify-content: start;
   min-height: 100vh;
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) clamp(var(--space-3), 8vw, 200px);
+  overflow: hidden;
   background: var(--void);
 }
 
+.title__scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * A layer is drawn at the page's size and stood a little larger than it, so
+ * there is sky beyond every edge for it to drift into.
+ */
+.title__layer {
+  position: absolute;
+  inset: -3%;
+  opacity: 0;
+  transition: opacity 700ms var(--ease-standard);
+  will-change: transform;
+}
+
+.title__layer--shown {
+  opacity: 1;
+}
+
+.title__layer canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The further a thing is, the less it moves: the sky barely, the convoy most. */
+.title__layer--sky {
+  animation: title-drift-far 90s ease-in-out infinite alternate;
+}
+
+.title__layer--world {
+  animation: title-drift-mid 90s ease-in-out infinite alternate;
+}
+
+.title__layer--convoy {
+  animation: title-drift-near 90s ease-in-out infinite alternate;
+}
+
+@keyframes title-drift-far {
+  from {
+    transform: translate3d(-0.3%, 0.15%, 0);
+  }
+  to {
+    transform: translate3d(0.3%, -0.15%, 0);
+  }
+}
+
+@keyframes title-drift-mid {
+  from {
+    transform: translate3d(-0.8%, 0.4%, 0);
+  }
+  to {
+    transform: translate3d(0.8%, -0.4%, 0);
+  }
+}
+
+/* Along the convoy's own heading, so it reads as way on and not as a wobble. */
+@keyframes title-drift-near {
+  from {
+    transform: translate3d(-2.2%, 1%, 0);
+  }
+  to {
+    transform: translate3d(2.2%, -1%, 0);
+  }
+}
+
+/* The setting first, then what the browser asks for: the picture holds still. */
+:root[data-motion='reduced'] .title__layer {
+  animation: none;
+  transition-duration: var(--motion-instant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .title__layer {
+    animation: none;
+    transition-duration: var(--motion-instant);
+  }
+}
+
+/* The page darkens toward the plate's side, so the line under the name reads. */
+.title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--void) 78%, transparent) 0%,
+    color-mix(in srgb, var(--void) 40%, transparent) 34%,
+    transparent 60%
+  );
+}
+
 .title__plate {
+  position: relative;
+  z-index: 1;
   display: grid;
   gap: var(--space-2);
   justify-items: start;
   max-width: 48ch;
   padding: var(--space-3);
   border-left: 2px solid var(--amber-dim);
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
 }
 
 .title__name {
