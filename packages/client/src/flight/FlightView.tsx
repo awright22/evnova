@@ -363,7 +363,7 @@ export function FlightView({
       // Graphics quality scales the effects down and never the gameplay, as
       // spec section 3 requires: the same fight, drawn thinner.
       effects.setDensity(document.documentElement.dataset.quality === 'plain' ? 0.4 : 1);
-      scene.attachEffects(effects.view);
+      scene.useEffects(effects);
 
       // Shield capacity for the bubble, and muzzle speed for the lead mark,
       // both derived from the same data the server used.
@@ -433,6 +433,7 @@ export function FlightView({
 
         if (event.shielded) {
           effects.shieldHit(event.x, event.y, normal);
+          scene!.shieldStruck(event.targetId, event.x, event.y);
           combat?.play('shieldHit', event.x, event.y);
           // Taking a hit is felt, not just seen. Shields absorb most of it.
           if (mine) scene!.camera.impact(0.25);

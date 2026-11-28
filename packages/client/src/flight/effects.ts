@@ -1,94 +1,89 @@
 /**
  * Combat effects.
  *
- * Pooled particles drawn into a handful of Graphics objects rather than a
- * display object each: the budget is three thousand particles on screen, and a
- * container with three thousand children costs more in transform maths than
- * the drawing does.
+ * Spec section 4: additive particles with real textures, not plain circles;
+ * explosions in stages; projectiles that leave trails. Every particle here is
+ * a sprite from the effects atlas (`fx/atlas.ts`) — a soft glow, a streak, a
+ * puff of smoke, a ring, a chunk of plate — tinted and blended as its recipe
+ * asks, pooled, and drawn through two ParticleContainers: light added over
+ * the scene, and smoke and debris laid on it. The budget is three thousand on
+ * screen; the pool is that large and no larger, and a recipe that cannot get
+ * a particle goes without rather than grow it.
  *
- * Every recipe here follows the one in `docs/ART_DIRECTION.md`. Effects are
+ * Every recipe follows the one in `docs/ART_DIRECTION.md`. Effects are
  * presentation: nothing in this file decides an outcome.
  */
 
-import { Container, Graphics } from 'pixi.js';
+import { Container, Particle, ParticleContainer, type Texture } from 'pixi.js';
 import { Rng, clamp } from '@marque/shared';
 
 import { interceptAlpha, interceptScale, motion } from './beams.ts';
 import { PX_PER_UNIT } from './camera.ts';
+import { fxAtlas, type FxAtlas } from './fx/atlas.ts';
 import { mix, palette } from './palette.ts';
 
-type ParticleKind = 'spark' | 'fireball' | 'smoke' | 'debris';
+/** How a particle behaves over its life. */
+type Kind =
+  /** A soft point of light that swells or shrinks. */
+  | 'glow'
+  /** A streak laid along its own velocity, as long as it is fast. */
+  | 'spark'
+  /** A puff that swells, slows and thins. */
+  | 'smoke'
+  /** A ring that opens. */
+  | 'ring'
+  /** A chunk that tumbles and keeps its momentum. */
+  | 'debris';
 
-interface Particle {
-  active: boolean;
-  kind: ParticleKind;
+interface Mote {
+  live: boolean;
+  kind: Kind;
+  additive: boolean;
+  readonly sprite: Particle;
   x: number;
   y: number;
   vx: number;
   vy: number;
+  /** Negative while it is waiting its turn: a stage that starts late. */
   ageMs: number;
   lifeMs: number;
-  size: number;
-  spin: number;
+  /** Size across, in world units, at birth and at death. */
+  size0: number;
+  size1: number;
   angle: number;
-  colour: number;
-}
-
-interface Ripple {
-  active: boolean;
-  x: number;
-  y: number;
-  ageMs: number;
-  lifeMs: number;
-  radius: number;
-  /** Direction of the impact, so the ripple opens where the round struck. */
-  normal: number;
-  colour: number;
-}
-
-/**
- * A point-defense intercept: a round stopped out in space.
- *
- * Its own pool rather than a spark with a long life, because the ring has to
- * be able to hold still under reduced motion while the sparks around it keep
- * flying — gameplay motion is never reduced, a growing ring is presentation.
- */
-interface Flash {
-  active: boolean;
-  x: number;
-  y: number;
-  ageMs: number;
-  lifeMs: number;
-  /** Radius at full growth, in world units. */
-  radius: number;
-}
-
-interface Shockwave {
-  active: boolean;
-  x: number;
-  y: number;
-  ageMs: number;
-  lifeMs: number;
-  maxRadius: number;
+  spin: number;
+  colour0: number;
+  colour1: number;
+  alpha: number;
+  /** How the alpha falls: 1 is a straight line to nothing, higher holds on. */
+  hold: number;
+  /** Per second; what slows gas and leaves shot alone. */
+  drag: number;
 }
 
 /** Hard ceiling so a long fight cannot grow the pool without bound. */
 const MAX_PARTICLES = 3000;
-const MAX_RIPPLES = 64;
-const MAX_SHOCKWAVES = 24;
-const MAX_FLASHES = 48;
+
+/**
+ * What fire cools to. Not the palette's danger red, which is a signal and
+ * means a hostile: an ember orange, which is only ever a thing burning.
+ */
+const EMBER = 0xd2501c;
+const CINDER = 0x5a1c0c;
+
+/** Seconds of travel a spark's streak covers. */
+const SPARK_REACH = 0.045;
 
 export class Effects {
   readonly view = new Container();
 
-  private readonly additive = new Graphics();
-  private readonly normal = new Graphics();
+  private readonly lit: ParticleContainer;
+  private readonly solid: ParticleContainer;
+  private readonly atlas: FxAtlas;
 
-  private readonly particles: Particle[] = [];
-  private readonly ripples: Ripple[] = [];
-  private readonly shockwaves: Shockwave[] = [];
-  private readonly flashes: Flash[] = [];
+  private readonly pool: Mote[] = [];
   private readonly rng: Rng;
+  private live = 0;
 
   /** Where the pool resumes scanning, so spawning stays O(1) amortised. */
   private cursor = 0;
@@ -107,27 +102,25 @@ export class Effects {
     private reducedMotion = false,
   ) {
     this.rng = new Rng(seed);
-    this.additive.blendMode = 'add';
+    this.atlas = fxAtlas();
+
+    const dynamicProperties = { vertex: true, position: true, rotation: true, uvs: true, color: true };
+    this.solid = new ParticleContainer({ dynamicProperties, texture: this.atlas.glow });
+    this.lit = new ParticleContainer({ dynamicProperties, texture: this.atlas.glow });
+    this.lit.blendMode = 'add';
     // Smoke and debris are solid; flame and sparks are light.
-    this.view.addChild(this.normal, this.additive);
+    this.view.addChild(this.solid, this.lit);
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
-      this.particles.push({
-        active: false,
-        kind: 'spark',
+      this.pool.push({
+        live: false,
+        kind: 'glow',
+        additive: true,
+        sprite: new Particle({ texture: this.atlas.glow, anchorX: 0.5, anchorY: 0.5 }),
         x: 0, y: 0, vx: 0, vy: 0,
-        ageMs: 0, lifeMs: 0, size: 1, spin: 0, angle: 0,
-        colour: 0xffffff,
+        ageMs: 0, lifeMs: 0, size0: 1, size1: 1, angle: 0, spin: 0,
+        colour0: 0xffffff, colour1: 0xffffff, alpha: 1, hold: 1, drag: 0,
       });
-    }
-    for (let i = 0; i < MAX_RIPPLES; i++) {
-      this.ripples.push({ active: false, x: 0, y: 0, ageMs: 0, lifeMs: 0, radius: 0, normal: 0, colour: 0 });
-    }
-    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
-      this.shockwaves.push({ active: false, x: 0, y: 0, ageMs: 0, lifeMs: 0, maxRadius: 0 });
-    }
-    for (let i = 0; i < MAX_FLASHES; i++) {
-      this.flashes.push({ active: false, x: 0, y: 0, ageMs: 0, lifeMs: 0, radius: 0 });
     }
   }
 
@@ -147,60 +140,53 @@ export class Effects {
   }
 
   get activeCount(): number {
-    return this.particles.reduce((n, p) => n + (p.active ? 1 : 0), 0);
+    return this.live;
   }
 
   // --- Recipes ------------------------------------------------------------
 
-  /** A round stopped by shields: a ripple at the impact point. */
+  /**
+   * A round stopped by shields, at the point it struck: a cold glint and a
+   * few sparks thrown sideways along the surface. The arc that flares across
+   * the shield itself is the scene's, because it has to ride with the hull.
+   */
   shieldHit(x: number, y: number, normal: number): void {
-    const ripple = this.takeRipple();
-    if (!ripple) return;
     const p = palette();
-    ripple.active = true;
-    ripple.x = x;
-    ripple.y = y;
-    ripple.ageMs = 0;
-    ripple.lifeMs = 180;
-    ripple.radius = 26;
-    ripple.normal = normal;
-    ripple.colour = p.shield;
+    this.spawn('glow', true, x, y, 0, 0, 150, 7, 14, mix(p.shield, 0xffffff, 0.6), p.shield, 0.9, 1.4);
+    for (let i = 0; i < this.some(5); i++) {
+      // Along the shield, not out from it: the round did not get through.
+      const side = this.rng.next() < 0.5 ? -1 : 1;
+      const bearing = normal + side * (Math.PI / 2 + this.rng.range(-0.5, 0.3));
+      const speed = this.rng.range(60, 190);
+      this.spawn(
+        'spark', true, x, y, Math.cos(bearing) * speed, Math.sin(bearing) * speed,
+        this.rng.range(120, 220), 0.9, 0.5, mix(p.shield, 0xffffff, 0.7), p.shield, 0.9, 1,
+      );
+    }
   }
 
-  /** A round that reached the hull: sparks and a one-frame flash. */
+  /** A round that reached the hull: a white flash, sparks, a wisp of smoke. */
   hullHit(x: number, y: number, normal: number): void {
     const p = palette();
+    // The flash: very short, very bright, at the point itself.
+    this.spawn('glow', true, x, y, 0, 0, 70, 9, 5, 0xffffff, p.amberBright, 1, 1);
+    this.spawn('glow', true, x, y, 0, 0, 200, 5, 11, p.amberBright, EMBER, 0.55, 1.2);
+
     for (let i = 0; i < this.some(10); i++) {
-      const particle = this.take();
-      if (!particle) break;
-      const spread = this.rng.range(-1.1, 1.1);
-      const speed = this.rng.range(40, 170);
-      particle.active = true;
-      particle.kind = 'spark';
-      particle.x = x;
-      particle.y = y;
-      particle.vx = Math.cos(normal + spread) * speed;
-      particle.vy = Math.sin(normal + spread) * speed;
-      particle.ageMs = 0;
-      particle.lifeMs = this.rng.range(140, 220);
-      particle.size = this.rng.range(0.7, 1.6);
-      particle.colour = mix(p.amberBright, 0xffffff, this.rng.next() * 0.6);
+      const bearing = normal + this.rng.range(-1.1, 1.1);
+      const speed = this.rng.range(50, 230);
+      this.spawn(
+        'spark', true, x, y, Math.cos(bearing) * speed, Math.sin(bearing) * speed,
+        this.rng.range(140, 260), this.rng.range(0.7, 1.3), 0.4,
+        mix(p.amberBright, 0xffffff, this.rng.next() * 0.6), p.amber, 1, 1,
+      );
     }
 
-    // The flash is a very short, very bright spark at the point itself.
-    const flash = this.take();
-    if (flash) {
-      flash.active = true;
-      flash.kind = 'spark';
-      flash.x = x;
-      flash.y = y;
-      flash.vx = 0;
-      flash.vy = 0;
-      flash.ageMs = 0;
-      flash.lifeMs = 60;
-      flash.size = 4;
-      flash.colour = 0xffffff;
-    }
+    const drift = this.rng.range(8, 20);
+    this.spawn(
+      'smoke', false, x, y, Math.cos(normal) * drift, Math.sin(normal) * drift,
+      this.rng.range(500, 800), 3, 9, 0x2a2f38, 0x12161c, 0.35, 1,
+    );
   }
 
   /**
@@ -211,8 +197,8 @@ export class Effects {
    * instant step against the hull hit's 220ms), it is smaller (a handful of
    * short sparks against ten long ones), and it is blue rather than amber.
    * Blue is already the colour of something being stopped — shield bars and
-   * shield ripples both — and it cannot be confused with the amber-to-white
-   * sparks of damage landing. It is not a shield ripple either: that is an arc
+   * shield flares both — and it cannot be confused with the amber-to-white
+   * sparks of damage landing. It is not a shield flare either: that is an arc
    * hugging a hull, and this is a point out in space where the round was.
    *
    * Nothing here shakes the camera. A shake is the thing that says the hull
@@ -222,33 +208,90 @@ export class Effects {
     const p = palette();
     const m = motion();
 
-    const flash = this.flashes.find((f) => !f.active);
-    if (flash) {
-      flash.active = true;
-      flash.x = x;
-      flash.y = y;
-      flash.ageMs = 0;
-      flash.lifeMs = m.instant;
-      flash.radius = 2.8;
-    }
+    // A thin ring with a bright centre, which reads as a thing that went off
+    // rather than a thing that landed. Held still under reduced motion.
+    const grown = 5.6;
+    const from = this.reducedMotion ? grown : grown * interceptScale(0, false);
+    const ring = this.spawn('ring', true, x, y, 0, 0, m.instant, from, grown, p.shield, p.shield, 0.85 * interceptAlpha(0), 1);
+    if (ring) ring.hold = 1;
+    this.spawn('glow', true, x, y, 0, 0, m.instant, 4, 3, mix(p.shield, 0xffffff, 0.55), p.shield, 0.8, 1);
 
     // A burst in every direction: a round coming apart, with no normal to
     // fan away from, which also keeps the shape distinct from a hull hit.
     for (let i = 0; i < this.some(5); i++) {
-      const particle = this.take();
-      if (!particle) break;
       const bearing = this.rng.range(-Math.PI, Math.PI);
       const speed = this.rng.range(25, 95);
-      particle.active = true;
-      particle.kind = 'spark';
-      particle.x = x;
-      particle.y = y;
-      particle.vx = Math.cos(bearing) * speed;
-      particle.vy = Math.sin(bearing) * speed;
-      particle.ageMs = 0;
-      particle.lifeMs = this.rng.range(m.instant, m.quick);
-      particle.size = this.rng.range(0.35, 0.8);
-      particle.colour = mix(p.shield, 0xffffff, this.rng.next() * 0.45);
+      this.spawn(
+        'spark', true, x, y, Math.cos(bearing) * speed, Math.sin(bearing) * speed,
+        this.rng.range(m.instant, m.quick), this.rng.range(0.35, 0.8), 0.3,
+        mix(p.shield, 0xffffff, this.rng.next() * 0.45), p.shield, 1, 1,
+      );
+    }
+  }
+
+  /**
+   * A gun going off: a flare at the muzzle, thrown forward, and gone in the
+   * time it takes to notice. `heavy` is a missile leaving its rack: a wider
+   * bloom and a puff of smoke left behind.
+   */
+  muzzle(x: number, y: number, angle: number, vx: number, vy: number, heavy: boolean, colour: number): void {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const push = heavy ? 30 : 70;
+    this.spawn(
+      'glow', true, x, y, vx + cos * push, vy + sin * push,
+      heavy ? 160 : 70, heavy ? 6 : 4.5, heavy ? 10 : 2.5, 0xffffff, colour, 0.95, 1,
+    );
+    this.spawn('spark', true, x, y, vx + cos * 260, vy + sin * 260, heavy ? 120 : 60, 1.6, 0.6, 0xffffff, colour, 0.9, 1);
+    if (heavy) {
+      this.spawn('smoke', false, x, y, vx * 0.6 - cos * 14, vy * 0.6 - sin * 14, 700, 3, 10, 0x3a3f48, 0x14181e, 0.4, 1);
+    }
+  }
+
+  /** What a missile leaves behind it: a hot point cooling into a thread of smoke. */
+  trail(x: number, y: number, colour: number): void {
+    if (this.rng.next() > this.density) return;
+    this.spawn('glow', true, x, y, 0, 0, 220, 2.6, 1, mix(colour, 0xffffff, 0.5), colour, 0.6, 1);
+    if (this.rng.next() < 0.5) {
+      this.spawn(
+        'smoke', false, x, y, this.rng.range(-4, 4), this.rng.range(-4, 4),
+        this.rng.range(500, 900), 1.6, 5, 0x3a3f48, 0x14181e, 0.22, 1,
+      );
+    }
+  }
+
+  /** A dead module leaking: a little smoke, and now and then a spark. */
+  vent(x: number, y: number, vx: number, vy: number): void {
+    const p = palette();
+    const bearing = this.rng.range(-Math.PI, Math.PI);
+    const drift = this.rng.range(4, 16);
+    this.spawn(
+      'smoke', false, x, y, vx * 0.85 + Math.cos(bearing) * drift, vy * 0.85 + Math.sin(bearing) * drift,
+      this.rng.range(700, 1300), 2, this.rng.range(6, 10), 0x30353e, 0x101318, 0.3, 1,
+    );
+    if (this.rng.next() < 0.35) {
+      const speed = this.rng.range(30, 110);
+      this.spawn(
+        'spark', true, x, y, vx + Math.cos(bearing) * speed, vy + Math.sin(bearing) * speed,
+        this.rng.range(160, 320), 0.7, 0.3, p.amberBright, EMBER, 1, 1,
+      );
+    }
+  }
+
+  /** Dust thrown off a rock where a rig is cutting it. */
+  cut(x: number, y: number, normal: number): void {
+    const p = palette();
+    const bearing = normal + this.rng.range(-0.9, 0.9);
+    const speed = this.rng.range(20, 90);
+    this.spawn(
+      'spark', true, x, y, Math.cos(bearing) * speed, Math.sin(bearing) * speed,
+      this.rng.range(160, 300), 0.7, 0.3, p.amberBright, p.amberDim, 0.9, 1,
+    );
+    if (this.rng.next() < 0.3) {
+      this.spawn(
+        'smoke', false, x, y, Math.cos(bearing) * 10, Math.sin(bearing) * 10,
+        this.rng.range(500, 900), 2, 7, 0x4a4640, 0x1a1816, 0.25, 1,
+      );
     }
   }
 
@@ -260,104 +303,75 @@ export class Effects {
     const p = palette();
     const scale = 0.8 + 0.4 * clamp(hullSize, 0, 2);
 
-    // Flash.
-    const flash = this.take();
-    if (flash) {
-      flash.active = true;
-      flash.kind = 'spark';
-      flash.x = x;
-      flash.y = y;
-      flash.vx = 0;
-      flash.vy = 0;
-      flash.ageMs = 0;
-      flash.lifeMs = 70;
-      flash.size = 16 * scale;
-      flash.colour = 0xffffff;
-    }
+    // Flash: white, wider than the hull, and over almost at once.
+    this.spawn('glow', true, x, y, vx, vy, 90, 60 * scale, 90 * scale, 0xffffff, p.amberBright, 1, 1);
+    this.spawn('glow', true, x, y, vx, vy, 420 * scale, 30 * scale, 70 * scale, p.amberBright, EMBER, 0.6, 1.3);
 
-    // Fireball.
+    // Fireball: lobes of flame that swell out, redden and slow.
     for (let i = 0; i < this.some(22); i++) {
-      const particle = this.take();
-      if (!particle) break;
       const bearing = this.rng.range(-Math.PI, Math.PI);
       const speed = this.rng.range(10, 80) * scale;
-      particle.active = true;
-      particle.kind = 'fireball';
-      particle.x = x + Math.cos(bearing) * this.rng.range(0, 8);
-      particle.y = y + Math.sin(bearing) * this.rng.range(0, 8);
-      particle.vx = vx * 0.3 + Math.cos(bearing) * speed;
-      particle.vy = vy * 0.3 + Math.sin(bearing) * speed;
-      particle.ageMs = 0;
-      particle.lifeMs = this.rng.range(180, 260) * scale;
-      particle.size = this.rng.range(5, 13) * scale;
-      particle.colour = mix(p.amberBright, p.danger, this.rng.next());
+      const reach = this.rng.range(0, 8);
+      this.spawn(
+        'glow', true,
+        x + Math.cos(bearing) * reach, y + Math.sin(bearing) * reach,
+        vx * 0.3 + Math.cos(bearing) * speed, vy * 0.3 + Math.sin(bearing) * speed,
+        this.rng.range(220, 420) * scale, this.rng.range(9, 20) * scale, this.rng.range(20, 36) * scale,
+        mix(0xffffff, p.amberBright, this.rng.range(0.3, 1)), CINDER, 0.8, 1.2, 1.6,
+      );
+    }
+    // And the dark that follows the flame out: what was burning.
+    for (let i = 0; i < this.some(8); i++) {
+      const bearing = this.rng.range(-Math.PI, Math.PI);
+      const speed = this.rng.range(8, 50) * scale;
+      const mote = this.spawn(
+        'smoke', false, x, y, vx * 0.3 + Math.cos(bearing) * speed, vy * 0.3 + Math.sin(bearing) * speed,
+        this.rng.range(700, 1100) * scale, 10 * scale, this.rng.range(26, 40) * scale, 0x3a2a20, 0x12151a, 0.5, 1, 1.6,
+      );
+      if (mote) mote.ageMs = -120;
     }
 
     // Sparks.
     for (let i = 0; i < this.some(30); i++) {
-      const particle = this.take();
-      if (!particle) break;
       const bearing = this.rng.range(-Math.PI, Math.PI);
-      const speed = this.rng.range(60, 280) * scale;
-      particle.active = true;
-      particle.kind = 'spark';
-      particle.x = x;
-      particle.y = y;
-      particle.vx = vx * 0.2 + Math.cos(bearing) * speed;
-      particle.vy = vy * 0.2 + Math.sin(bearing) * speed;
-      particle.ageMs = 0;
-      particle.lifeMs = this.rng.range(320, 500);
-      particle.size = this.rng.range(0.8, 1.8);
-      particle.colour = mix(p.amberBright, 0xffffff, this.rng.next() * 0.5);
+      const speed = this.rng.range(60, 320) * scale;
+      this.spawn(
+        'spark', true, x, y, vx * 0.2 + Math.cos(bearing) * speed, vy * 0.2 + Math.sin(bearing) * speed,
+        this.rng.range(320, 620), this.rng.range(0.8, 1.6), 0.4,
+        mix(p.amberBright, 0xffffff, this.rng.next() * 0.5), EMBER, 1, 1, 0.6,
+      );
     }
 
-    // Tumbling debris, shaped like the module tiles it came from.
-    const pieces = 4 + Math.floor(this.rng.next() * 6);
+    // Tumbling debris: plate, lit on one side, keeping the hull's way on it.
+    const pieces = 5 + Math.floor(this.rng.next() * 6);
     for (let i = 0; i < this.some(pieces); i++) {
-      const particle = this.take();
-      if (!particle) break;
       const bearing = this.rng.range(-Math.PI, Math.PI);
-      const speed = this.rng.range(20, 90) * scale;
-      particle.active = true;
-      particle.kind = 'debris';
-      particle.x = x;
-      particle.y = y;
-      particle.vx = vx * 0.6 + Math.cos(bearing) * speed;
-      particle.vy = vy * 0.6 + Math.sin(bearing) * speed;
-      particle.ageMs = 0;
-      particle.lifeMs = 2500;
-      particle.size = this.rng.range(2.5, 6) * scale;
-      particle.angle = this.rng.range(-Math.PI, Math.PI);
-      particle.spin = this.rng.range(-3, 3);
-      particle.colour = mix(p.textMuted, p.rule, this.rng.next());
+      const speed = this.rng.range(20, 100) * scale;
+      const mote = this.spawn(
+        'debris', false, x, y, vx * 0.6 + Math.cos(bearing) * speed, vy * 0.6 + Math.sin(bearing) * speed,
+        this.rng.range(2200, 3000), this.rng.range(4, 9) * scale, this.rng.range(4, 9) * scale,
+        0xc8ccd2, 0x6a7078, 1, 3,
+      );
+      if (mote) {
+        mote.angle = this.rng.range(-Math.PI, Math.PI);
+        mote.spin = this.rng.range(-3, 3);
+      }
     }
 
-    // Shockwave.
-    const wave = this.shockwaves.find((w) => !w.active);
-    if (wave) {
-      wave.active = true;
-      wave.x = x;
-      wave.y = y;
-      wave.ageMs = 0;
-      wave.lifeMs = 320;
-      wave.maxRadius = 120 * scale;
-    }
+    // Shockwave: a ring that opens fast and thins as it goes.
+    const wave = this.spawn('ring', true, x, y, 0, 0, 340, 20 * scale, 250 * scale, p.amberBright, p.amberDim, 0.32, 0.7);
+    if (wave && this.reducedMotion) wave.size0 = wave.size1;
 
-    // Smoke, drifting and fading.
+    // Smoke, drifting and fading, left where the hull was.
     for (let i = 0; i < this.some(14); i++) {
-      const particle = this.take();
-      if (!particle) break;
       const bearing = this.rng.range(-Math.PI, Math.PI);
-      particle.active = true;
-      particle.kind = 'smoke';
-      particle.x = x;
-      particle.y = y;
-      particle.vx = vx * 0.25 + Math.cos(bearing) * this.rng.range(4, 26);
-      particle.vy = vy * 0.25 + Math.sin(bearing) * this.rng.range(4, 26);
-      particle.ageMs = 0;
-      particle.lifeMs = this.rng.range(1200, 1800);
-      particle.size = this.rng.range(8, 20) * scale;
-      particle.colour = 0x151a22;
+      const mote = this.spawn(
+        'smoke', false, x, y,
+        vx * 0.25 + Math.cos(bearing) * this.rng.range(4, 26), vy * 0.25 + Math.sin(bearing) * this.rng.range(4, 26),
+        this.rng.range(1400, 2200), this.rng.range(10, 18) * scale, this.rng.range(30, 50) * scale,
+        0x262b33, 0x0e1116, 0.34, 1, 1.6,
+      );
+      if (mote) mote.ageMs = -this.rng.range(80, 260);
     }
   }
 
@@ -365,152 +379,136 @@ export class Effects {
 
   update(dtMs: number): void {
     const dt = dtMs / 1000;
+    const lit = this.lit.particleChildren;
+    const solid = this.solid.particleChildren;
+    lit.length = 0;
+    solid.length = 0;
+    let live = 0;
 
-    this.additive.clear();
-    this.normal.clear();
-
-    for (const particle of this.particles) {
-      if (!particle.active) continue;
-      particle.ageMs += dtMs;
-      if (particle.ageMs >= particle.lifeMs) {
-        particle.active = false;
+    for (const mote of this.pool) {
+      if (!mote.live) continue;
+      mote.ageMs += dtMs;
+      if (mote.ageMs < 0) {
+        live += 1;
         continue;
       }
+      if (mote.ageMs >= mote.lifeMs) {
+        mote.live = false;
+        continue;
+      }
+      live += 1;
 
-      particle.x += particle.vx * dt;
-      particle.y += particle.vy * dt;
-      particle.angle += particle.spin * dt;
-
-      // Sparks and debris keep their momentum; fireball and smoke slow as
-      // they expand, which is what makes them read as gas rather than shot.
-      if (particle.kind === 'fireball' || particle.kind === 'smoke') {
-        const drag = Math.exp(-1.6 * dt);
-        particle.vx *= drag;
-        particle.vy *= drag;
+      mote.x += mote.vx * dt;
+      mote.y += mote.vy * dt;
+      mote.angle += mote.spin * dt;
+      if (mote.drag > 0) {
+        const drag = Math.exp(-mote.drag * dt);
+        mote.vx *= drag;
+        mote.vy *= drag;
       }
 
-      this.draw(particle);
+      this.pose(mote);
+      (mote.additive ? lit : solid).push(mote.sprite);
     }
 
-    for (const ripple of this.ripples) {
-      if (!ripple.active) continue;
-      ripple.ageMs += dtMs;
-      if (ripple.ageMs >= ripple.lifeMs) {
-        ripple.active = false;
-        continue;
-      }
-      const t = ripple.ageMs / ripple.lifeMs;
-      const radius = ripple.radius * (0.4 + t * 1.3) * PX_PER_UNIT;
-      const cx = ripple.x * PX_PER_UNIT;
-      const cy = ripple.y * PX_PER_UNIT;
-      const from = ripple.normal - 1.1;
-      const to = ripple.normal + 1.1;
+    this.live = live;
+    // The lists were rebuilt by hand: the containers have to be told.
+    this.lit.update();
+    this.solid.update();
+  }
 
-      // An arc rather than a full ring: the shield flexes where it was struck.
-      // `arc` continues the current path, so without moving to its start first
-      // it draws a chord back from wherever the path last was.
-      this.additive
-        .moveTo(cx + Math.cos(from) * radius, cy + Math.sin(from) * radius)
-        .arc(cx, cy, radius, from, to)
-        .stroke({ width: 2 * (1 - t) + 0.5, color: ripple.colour, alpha: 0.8 * (1 - t) });
-    }
+  /** Put a particle's sprite where its state says it is. */
+  private pose(mote: Mote): void {
+    const t = mote.ageMs / mote.lifeMs;
+    const sprite = mote.sprite;
+    const texture = sprite.texture;
+    // Swelling eases out: fast at first, as a burst is.
+    const eased = 1 - (1 - t) * (1 - t);
+    const size = (mote.size0 + (mote.size1 - mote.size0) * eased) * PX_PER_UNIT;
 
-    const p = palette();
-    for (const flash of this.flashes) {
-      if (!flash.active) continue;
-      flash.ageMs += dtMs;
-      if (flash.ageMs >= flash.lifeMs) {
-        flash.active = false;
-        continue;
-      }
-      const t = flash.ageMs / flash.lifeMs;
-      const alpha = interceptAlpha(t);
-      const radius = flash.radius * interceptScale(t, this.reducedMotion) * PX_PER_UNIT;
-      const cx = flash.x * PX_PER_UNIT;
-      const cy = flash.y * PX_PER_UNIT;
+    sprite.x = mote.x * PX_PER_UNIT;
+    sprite.y = mote.y * PX_PER_UNIT;
+    sprite.tint = mote.colour0 === mote.colour1 ? mote.colour0 : mix(mote.colour0, mote.colour1, t);
+    sprite.alpha = mote.alpha * Math.pow(1 - t, 1 / mote.hold);
 
-      // A thin ring with a bright centre, which reads as a thing that went
-      // off rather than a thing that landed. The ring carries the shape and
-      // the centre carries the brightness, so neither has to be large.
-      this.additive
-        .circle(cx, cy, radius)
-        .stroke({ width: 1, color: p.shield, alpha: 0.85 * alpha });
-      this.additive
-        .circle(cx, cy, radius * 0.4)
-        .fill({ color: mix(p.shield, 0xffffff, 0.55), alpha: 0.75 * alpha });
-    }
-
-    for (const wave of this.shockwaves) {
-      if (!wave.active) continue;
-      wave.ageMs += dtMs;
-      if (wave.ageMs >= wave.lifeMs) {
-        wave.active = false;
-        continue;
-      }
-      const t = wave.ageMs / wave.lifeMs;
-      this.additive
-        .circle(wave.x * PX_PER_UNIT, wave.y * PX_PER_UNIT, wave.maxRadius * t * PX_PER_UNIT)
-        .stroke({ width: 1, color: palette().amberBright, alpha: 0.45 * (1 - t) });
+    if (mote.kind === 'spark') {
+      // Laid along its way, as long as it is fast, never shorter than wide.
+      const speed = Math.hypot(mote.vx, mote.vy);
+      const length = Math.max(size * 1.5, speed * SPARK_REACH * PX_PER_UNIT);
+      sprite.rotation = Math.atan2(mote.vy, mote.vx);
+      sprite.scaleX = length / texture.width;
+      sprite.scaleY = size / texture.height;
+      // The head is at the streak's right-hand end, which is where it is.
+      sprite.anchorX = 0.92;
+    } else {
+      sprite.rotation = mote.angle;
+      sprite.scaleX = size / texture.width;
+      sprite.scaleY = size / texture.height;
+      sprite.anchorX = 0.5;
     }
   }
 
-  private draw(particle: Particle): void {
-    const t = particle.ageMs / particle.lifeMs;
-    const px = particle.x * PX_PER_UNIT;
-    const py = particle.y * PX_PER_UNIT;
-
-    switch (particle.kind) {
-      case 'spark': {
-        const size = particle.size * (1 - t * 0.6) * PX_PER_UNIT;
-        this.additive.rect(px - size / 2, py - size / 2, size, size).fill({
-          color: particle.colour,
-          alpha: 1 - t,
-        });
-        break;
-      }
-      case 'fireball': {
-        const size = particle.size * (0.6 + t * 0.9) * PX_PER_UNIT;
-        this.additive.circle(px, py, size).fill({ color: particle.colour, alpha: 0.7 * (1 - t) });
-        break;
-      }
-      case 'smoke': {
-        const size = particle.size * (0.5 + t * 1.5) * PX_PER_UNIT;
-        this.normal.circle(px, py, size).fill({ color: particle.colour, alpha: 0.3 * (1 - t) });
-        break;
-      }
-      case 'debris': {
-        const size = particle.size * PX_PER_UNIT;
-        const cos = Math.cos(particle.angle);
-        const sin = Math.sin(particle.angle);
-        const h = size / 2;
-        // A tumbling rectangle: module-shaped, as the art direction asks.
-        this.normal
-          .moveTo(px + (-h * cos - -h * sin), py + (-h * sin + -h * cos))
-          .lineTo(px + (h * cos - -h * sin), py + (h * sin + -h * cos))
-          .lineTo(px + (h * cos - h * sin), py + (h * sin + h * cos))
-          .lineTo(px + (-h * cos - h * sin), py + (-h * sin + h * cos))
-          .closePath()
-          .fill({ color: particle.colour, alpha: 1 - t * t });
-        break;
-      }
-    }
-  }
-
-  private take(): Particle | undefined {
+  /** Take a particle from the pool and start it; undefined when the pool is spent. */
+  private spawn(
+    kind: Kind,
+    additive: boolean,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    lifeMs: number,
+    size0: number,
+    size1: number,
+    colour0: number,
+    colour1: number,
+    alpha: number,
+    hold: number,
+    drag = 0,
+  ): Mote | undefined {
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const index = (this.cursor + i) % MAX_PARTICLES;
-      const particle = this.particles[index]!;
-      if (!particle.active) {
-        this.cursor = (index + 1) % MAX_PARTICLES;
-        return particle;
-      }
+      const mote = this.pool[index]!;
+      if (mote.live) continue;
+      this.cursor = (index + 1) % MAX_PARTICLES;
+
+      mote.live = true;
+      mote.kind = kind;
+      mote.additive = additive;
+      mote.x = x;
+      mote.y = y;
+      mote.vx = vx;
+      mote.vy = vy;
+      mote.ageMs = 0;
+      mote.lifeMs = Math.max(1, lifeMs);
+      mote.size0 = size0;
+      mote.size1 = size1;
+      mote.angle = kind === 'smoke' ? this.rng.range(-Math.PI, Math.PI) : 0;
+      mote.spin = kind === 'smoke' ? this.rng.range(-0.4, 0.4) : 0;
+      mote.colour0 = colour0;
+      mote.colour1 = colour1;
+      mote.alpha = alpha;
+      mote.hold = hold;
+      mote.drag = drag;
+      mote.sprite.texture = this.textureFor(kind);
+      return mote;
     }
     // Pool exhausted: drop the effect rather than grow without bound.
     return undefined;
   }
 
-  private takeRipple(): Ripple | undefined {
-    return this.ripples.find((r) => !r.active);
+  private textureFor(kind: Kind): Texture {
+    switch (kind) {
+      case 'glow':
+        return this.atlas.glow;
+      case 'spark':
+        return this.atlas.spark;
+      case 'ring':
+        return this.atlas.ring;
+      case 'smoke':
+        return this.atlas.smoke[Math.floor(this.rng.next() * this.atlas.smoke.length)]!;
+      case 'debris':
+        return this.atlas.debris[Math.floor(this.rng.next() * this.atlas.debris.length)]!;
+    }
   }
 
   destroy(): void {

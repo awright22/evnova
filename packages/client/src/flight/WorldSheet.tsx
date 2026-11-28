@@ -13,7 +13,9 @@
  *   /?worlds=sheet&backdrop=1
  *
  * With `backdrop=1` it shows each region's sky instead: the nebula, the
- * stars and the motes as the flight view composes them, at rest.
+ * stars and the motes as the flight view composes them, at rest. With `fx=1`
+ * it plays each effect recipe and shows it at several moments of its life,
+ * side by side, since an explosion cannot be judged from one frame of it.
  *
  * `radius` is the disc's radius in CSS pixels. In flight a berth's disc is
  * its data radius times three at the camera's resting zoom, so between 225
@@ -25,6 +27,8 @@ import { autoDetectRenderer, Container, Rectangle, Sprite, type Renderer } from 
 import { content } from '@marque/shared';
 
 import { createBackdrop } from './backdrop.ts';
+import { PX_PER_UNIT } from './camera.ts';
+import { Effects } from './effects.ts';
 import { sceneLightOf } from './hull/hullArt.ts';
 import { palette } from './palette.ts';
 import { bakeWorld, worldLook } from './world/world.ts';
@@ -38,12 +42,13 @@ interface Cell {
 }
 
 export function WorldSheet(): React.JSX.Element {
-  const { radius, only, skies } = useMemo(() => {
+  const { radius, only, skies, fx } = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     return {
       radius: Math.max(40, Math.min(420, Number(params.get('radius') ?? '120') || 120)),
       only: (params.get('only') ?? '').split(',').map((id) => id.trim()).filter((id) => id !== ''),
       skies: params.get('backdrop') !== null,
+      fx: params.get('fx') !== null,
     };
   }, []);
 
@@ -94,8 +99,44 @@ export function WorldSheet(): React.JSX.Element {
             }
           }
         }
+        if (fx) {
+          // Each recipe at a run of ages, left to right, on the void.
+          const recipes: [string, number[], (effects: Effects) => void][] = [
+            ['explosion, small hull', [30, 110, 240, 480, 900, 1700], (e) => e.explosion(0, 0, 0, 0, 0.6)],
+            ['explosion, large hull', [30, 110, 240, 480, 900, 1700], (e) => e.explosion(0, 0, 0, 0, 2)],
+            ['hull hit', [16, 60, 130, 260, 500], (e) => e.hullHit(0, 0, 0)],
+            ['shield hit', [16, 60, 120, 200], (e) => e.shieldHit(0, 0, 0)],
+            ['muzzle, gun', [10, 30, 60], (e) => e.muzzle(0, 0, 0, 0, 0, false, palette().amberBright)],
+            ['muzzle, missile', [10, 60, 160, 400], (e) => e.muzzle(0, 0, 0, 0, 0, true, palette().danger)],
+            ['point-defense intercept', [10, 40, 80], (e) => e.defenseIntercept(0, 0)],
+            ['vent', [100, 400, 900], (e) => { for (let i = 0; i < 6; i++) e.vent(0, 0, 0, 0); }],
+          ];
+          const frame = 300;
+          for (const [name, ages, play] of recipes) {
+            const stage = new Container();
+            for (const [index, age] of ages.entries()) {
+              const effects = new Effects(`sheet:${name}`);
+              play(effects);
+              // Stepped as the game steps it, so drag and delays behave as they do there.
+              for (let t = 0; t < age; t += 8) effects.update(Math.min(8, age - t));
+              effects.view.position.set(frame * index + frame / 2, frame / 2);
+              effects.view.scale.set(frame / (150 * PX_PER_UNIT));
+              stage.addChild(effects.view);
+            }
+            const canvas = renderer.extract.canvas({
+              target: stage,
+              frame: new Rectangle(0, 0, frame * ages.length, frame),
+              resolution: density,
+              clearColor: palette().void,
+            }) as HTMLCanvasElement;
+            canvas.style.width = `${frame * ages.length}px`;
+            canvas.style.height = `${frame}px`;
+            stage.destroy({ children: true });
+            made.push({ key: `fx:${name}`, title: name, detail: `at ${ages.join(', ')} ms · 150 units across`, canvas });
+          }
+        }
         for (const system of systems.values()) {
-          if (skies) break;
+          if (skies || fx) break;
           if (only.length > 0 && !only.includes(system.id)) continue;
           for (const port of system.ports) {
             const look = worldLook(`${system.id}:${port.id}`, port.world, port.surfaceColour, port.accentColour);
@@ -139,7 +180,7 @@ export function WorldSheet(): React.JSX.Element {
         renderer?.destroy();
       }
     })();
-  }, [only, radius, skies]);
+  }, [fx, only, radius, skies]);
 
   return (
     <div className="hull-sheet" data-ready={cells.length > 0 || failure !== undefined ? 'true' : 'false'}>

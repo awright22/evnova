@@ -163,8 +163,12 @@ vec3 terrain(vec3 q, float kind, float aux) {
   }
   if (kind < 2.5) {
     float h = fbm(q * 1.6, 5);
-    float line = smoothstep(0.78, 0.96, ridged(q * 3.4 + fbm(q * 2.0, 3) * 1.1, 4));
-    return vec3(h * 0.35 - line * 0.12, h, line);
+    // Fractures: the level lines of two noise fields, which run long and
+    // cross one another as cracks in a shell do.
+    float a = abs(fbm(q * 1.3 + 3.0, 4) - 0.5);
+    float b = abs(fbm(q * 2.9 + 17.0, 4) - 0.5);
+    float line = max(1.0 - smoothstep(0.0, 0.012, a), (1.0 - smoothstep(0.0, 0.009, b)) * 0.6);
+    return vec3(h * 0.35 - line * 0.1, h, line);
   }
   if (kind < 3.5) {
     float turb = fbm(q * vec3(1.6, 5.0, 1.6), 5);

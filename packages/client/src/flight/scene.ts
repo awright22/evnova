@@ -10,6 +10,8 @@
 
 import { Container, Graphics, Sprite, type Renderer } from 'pixi.js';
 import {
+  PROJECTILE_KIND,
+  Rng,
   clamp,
   mountsOf,
   placeAll,
@@ -43,6 +45,8 @@ import {
   type HullArt,
 } from './hull/hullArt.ts';
 import { createLitHull, type LitHull, type SceneLight } from './hull/litHull.ts';
+import type { Effects } from './effects.ts';
+import { fxAtlas } from './fx/atlas.ts';
 import type { HullBook } from './hulls.ts';
 import { bakeRock, type BakedRock } from './world/rockArt.ts';
 import { bakeWorld, worldLook, type BakedWorld } from './world/world.ts';
@@ -111,9 +115,33 @@ export interface ShipFrame {
   readonly writtenOff: boolean;
 }
 
+/** One nozzle's flame: an envelope, a hot core inside it, and the glow at the throat. */
+interface Flame {
+  readonly outer: Sprite;
+  readonly core: Sprite;
+  readonly glow: Sprite;
+  /** Where its flutter is in its cycle, so two nozzles do not beat together. */
+  readonly phase: number;
+}
+
+/** What damage has left on one module: soot, and an ember once it is dead. */
+interface Scar {
+  readonly scorch: Sprite;
+  ember: Sprite | undefined;
+}
+
 interface ShipNode {
   readonly root: Container;
-  readonly plume: Graphics;
+  readonly plume: Container;
+  readonly flames: readonly Flame[];
+  /** Scars by module index, made as modules are hurt. */
+  readonly scars: Map<number, Scar>;
+  /** The shield, drawn in the world's frame so it does not turn with the hull. */
+  readonly aura: Container;
+  readonly shieldArc: Sprite;
+  readonly shieldShell: Sprite;
+  /** 1 when the shield has just been struck, falling to 0. */
+  shieldFlash: number;
   readonly art: HullArt;
   readonly lit: LitHull;
   /** Intact hit points per module, so damage can be drawn as a fraction. */
@@ -177,6 +205,26 @@ const BEAM_REFERENCE_DAMAGE = 40;
  */
 const BEAM_SEGMENTS = 12;
 
+/** How far out a hull's shield stands, as a share of its longest side. */
+const SHIELD_REACH = 0.62;
+/** How long a struck shield flares for. */
+const SHIELD_FLASH_MS = 260;
+/**
+ * The crescent in the atlas, measured: the radius of the circle it is part
+ * of in its own pixels, and where that circle's centre lies as a fraction of
+ * the sprite's width — off its left edge, so negative.
+ */
+const ARC_RADIUS_PX = 70.4;
+const ARC_CENTRE = -0.275;
+/** The atlas ring's own radius, in its pixels. */
+const RING_RADIUS_PX = 55;
+/** How near a hull a round has to appear to be taken as that hull's, in world units. */
+const MUZZLE_REACH = 90;
+/** Motes of dust a second off a rock under a rig. */
+const CUT_DUST_RATE = 26;
+/** Puffs a second from each dead module. */
+const VENT_RATE = 2.2;
+
 /** Rocks baked in any one frame: a belt's worth arrives over a few. */
 const ROCK_BAKES_PER_FRAME = 3;
 
@@ -199,6 +247,18 @@ export class Scene {
   /** Where this frame's beams land, in world units, for the rocks under them. */
   private readonly beamHits: { x: number; y: number }[] = [];
   private readonly roundLayer = new Graphics();
+  /** Sprites for rounds' heads and for canisters, reused frame to frame. */
+  private readonly glintLayer = new Container();
+  private readonly glints: Sprite[] = [];
+  private readonly canisterLayer = new Container();
+  private readonly canisterSprites: Sprite[] = [];
+  /** Rounds already seen, so a new one can flash at its muzzle once. */
+  private readonly roundsSeen = new Set<string>();
+  /** Shields, above hulls: flares that ride with a hull but do not turn with it. */
+  private readonly auraLayer = new Container();
+  private effects: Effects | undefined;
+  /** For what is only ever looked at: when a leak puffs, which way dust flies. */
+  private readonly fxRng = new Rng('scene:fx');
   /** Beams draw over hulls and rounds, under the brackets and readouts. */
   private readonly beamLayer = new Graphics();
   private readonly overlayLayer = new Graphics();
@@ -255,8 +315,11 @@ export class Scene {
     this.worldLayer.addChild(
       this.rockLayer,
       this.rockMarks,
+      this.canisterLayer,
       this.shipLayer,
+      this.auraLayer,
       this.roundLayer,
+      this.glintLayer,
       this.beamLayer,
       this.overlayLayer,
     );
@@ -264,9 +327,26 @@ export class Scene {
     this.beamLayer.blendMode = 'add';
   }
 
-  /** Put an effects layer into world space, above hulls and rounds. */
-  attachEffects(view: Container): void {
-    this.worldLayer.addChild(view);
+  /**
+   * Take the effects: their layer goes into world space above hulls and
+   * rounds, and the scene keeps hold of them for what only it can see happen
+   * — a round leaving a muzzle, a dead module leaking, a rig throwing dust.
+   */
+  useEffects(effects: Effects): void {
+    this.effects = effects;
+    this.worldLayer.addChild(effects.view);
+  }
+
+  /**
+   * A hull's shield has been struck from a point in the world: flare the
+   * stretch of it that faces that way.
+   */
+  shieldStruck(id: string, x: number, y: number): void {
+    const node = this.ships.get(id);
+    if (!node) return;
+    const at = node.root.position;
+    node.shieldFlash = 1;
+    node.shieldArc.rotation = Math.atan2(y * PX_PER_UNIT - at.y, x * PX_PER_UNIT - at.x);
   }
 
   resize(width: number, height: number): void {
@@ -353,18 +433,75 @@ export class Scene {
     const art = this.hullArtFor(blueprint);
     if (!art) return undefined;
 
+    const atlas = fxAtlas();
+    const p = palette();
     const root = new Container();
-    const plume = new Graphics();
+    const plume = new Container();
     const lit = createLitHull(art.material, art.anchor, this.light);
     lit.look(lookOf(this.allegianceOf(frame, blueprint)));
     lit.mesh.scale.set(PX_PER_UNIT / art.texturePxPerUnit);
+
+    // A flame to a nozzle, pointing aft: an envelope, a hot core inside it,
+    // and the glow at the throat that never quite goes out.
+    const flames: Flame[] = art.nozzles.map((nozzle, index) => {
+      const make = (texture: typeof atlas.flame, tint: number): Sprite => {
+        const sprite = new Sprite(texture);
+        sprite.blendMode = 'add';
+        sprite.tint = tint;
+        sprite.position.set(nozzle.x * PX_PER_UNIT, nozzle.y * PX_PER_UNIT);
+        return sprite;
+      };
+      const outer = make(atlas.flame, p.amber);
+      const core = make(atlas.flame, mix(p.amberBright, 0xffffff, 0.45));
+      for (const sprite of [outer, core]) {
+        sprite.anchor.set(0, 0.5);
+        sprite.rotation = Math.PI;
+      }
+      const glow = make(atlas.glow, p.amberBright);
+      glow.anchor.set(0.5);
+      plume.addChild(outer, core, glow);
+      return { outer, core, glow, phase: index * 1.7 + nozzle.y };
+    });
+
     // The plume sits under the hull so the nozzle overlaps it.
     root.addChild(plume, lit.mesh);
     this.shipLayer.addChild(root);
 
+    // The shield: nothing while it is merely up, a flare where it is struck.
+    const radius = Math.max(art.lengthUnits, art.widthUnits) * SHIELD_REACH * PX_PER_UNIT;
+    const aura = new Container();
+    const shieldArc = new Sprite(atlas.arc);
+    shieldArc.blendMode = 'add';
+    shieldArc.tint = p.shield;
+    // The crescent is part of a circle whose centre lies off the sprite's
+    // left edge; anchored there, it turns about the hull's own centre.
+    shieldArc.anchor.set(ARC_CENTRE, 0.5);
+    shieldArc.scale.set(radius / ARC_RADIUS_PX);
+    const shieldShell = new Sprite(atlas.ring);
+    shieldShell.blendMode = 'add';
+    shieldShell.tint = p.shield;
+    shieldShell.anchor.set(0.5);
+    shieldShell.scale.set(radius / RING_RADIUS_PX);
+    aura.addChild(shieldShell, shieldArc);
+    aura.visible = false;
+    this.auraLayer.addChild(aura);
+
     const maxHp = blueprint.placements.map((placement) => this.modules.get(placement.moduleId)?.hitPoints ?? 1);
 
-    const node: ShipNode = { root, plume, art, lit, maxHp, lastThrottle: 0 };
+    const node: ShipNode = {
+      root,
+      plume,
+      flames,
+      scars: new Map(),
+      aura,
+      shieldArc,
+      shieldShell,
+      shieldFlash: 0,
+      art,
+      lit,
+      maxHp,
+      lastThrottle: 0,
+    };
     this.ships.set(frame.id, node);
     return node;
   }
@@ -394,12 +531,14 @@ export class Scene {
       // lies, in the hull's own frame, so the highlight stays put as it turns.
       node.lit.light(Math.atan2(-frame.y, -frame.x), frame.angle);
       node.lit.wreck(frame.writtenOff ? 1 : 0);
-      this.drawPlume(node, frame.throttle, dtMs);
+      this.drawPlume(node, frame.writtenOff ? 0 : frame.throttle, dtMs, frame.writtenOff);
+      this.drawShield(node, dtMs);
     }
 
     for (const [id, node] of this.ships) {
       if (seen.has(id)) continue;
       node.lit.destroy();
+      node.aura.destroy({ children: true });
       node.root.destroy({ children: true });
       this.ships.delete(id);
     }
@@ -408,9 +547,9 @@ export class Scene {
     // drawn differently, and only the beams know where they land. The layers
     // are separate objects, so what is drawn first is not what is on top.
     this.drawBeams(beams, frames, dtMs);
-    this.drawRocks(rocks);
-    this.drawRounds(rounds, canisters);
-    this.drawOverlays(frames, self);
+    this.drawRocks(rocks, dtMs);
+    this.drawRounds(rounds, canisters, frames);
+    this.drawOverlays(frames, self, dtMs);
 
     if (self) {
       this.camera.update(self.x, self.y, self.vx, self.vy, topSpeed, dtMs);
@@ -454,7 +593,7 @@ export class Scene {
    * texture drawn smaller and duller, so a captain can see from across the
    * belt which somebody has already been at.
    */
-  private drawRocks(rocks: readonly RockFrame[]): void {
+  private drawRocks(rocks: readonly RockFrame[], dtMs: number): void {
     const g = this.rockMarks;
     g.clear();
     if (rocks.length === 0 && this.rockNodes.size === 0) return;
@@ -493,13 +632,17 @@ export class Scene {
       const level = Math.round(255 * clamp(wear.tint, 0, 1));
       node.sprite.tint = (level << 16) | (level << 8) | level;
 
-      // A rig at work throws the cut face into relief.
-      if (this.cutting(rock)) {
+      // A rig at work throws the cut face into relief, and dust off it.
+      const cut = this.cutAt(rock);
+      if (cut) {
         g.circle(rock.x * PX_PER_UNIT, rock.y * PX_PER_UNIT, rock.radius * wear.scale * PX_PER_UNIT * 1.12).stroke({
           width: 1,
           color: p.amberDim,
           alpha: 0.5,
         });
+        if (this.effects && this.fxRng.next() < (CUT_DUST_RATE * dtMs) / 1000) {
+          this.effects.cut(cut.x, cut.y, Math.atan2(cut.y - rock.y, cut.x - rock.x));
+        }
       }
     }
 
@@ -514,23 +657,49 @@ export class Scene {
     }
   }
 
-  /** Whether one of this frame's beams is landing on this rock. */
-  private cutting(rock: RockFrame): boolean {
+  /** Where one of this frame's beams is landing on this rock, if one is. */
+  private cutAt(rock: RockFrame): { x: number; y: number } | undefined {
     for (const hit of this.beamHits) {
-      if (Math.hypot(hit.x - rock.x, hit.y - rock.y) <= rock.radius * 1.4) return true;
+      if (Math.hypot(hit.x - rock.x, hit.y - rock.y) <= rock.radius * 1.4) return hit;
     }
-    return false;
+    return undefined;
   }
 
-  /** Rounds and canisters, all into one Graphics. */
+  /**
+   * Rounds and canisters.
+   *
+   * A round is a trail and a head: the trail a tapering ribbon into one
+   * Graphics, the head a glint from the atlas, so it has a soft edge and a
+   * hot middle rather than being a dot. The first frame a round is seen it
+   * flashes at its muzzle, and a missile leaves smoke behind it all the way.
+   * A canister is a small lit box, turning slowly, ringed when it is in reach.
+   */
   private drawRounds(
     rounds: readonly ProjectileFrame[],
     canisters: readonly CanisterFrame[],
+    frames: readonly ShipFrame[],
   ): void {
     const p = palette();
+    const atlas = fxAtlas();
     const g = this.roundLayer;
     g.clear();
 
+    let glint = 0;
+    const takeGlint = (): Sprite => {
+      let sprite = this.glints[glint];
+      if (!sprite) {
+        sprite = new Sprite(atlas.glow);
+        sprite.anchor.set(0.5);
+        sprite.blendMode = 'add';
+        this.glintLayer.addChild(sprite);
+        this.glints.push(sprite);
+      }
+      glint += 1;
+      sprite.visible = true;
+      return sprite;
+    };
+
+    const live = rounds.length > 0 ? new Set<string>() : undefined;
     for (const round of rounds) {
       const x = round.x * PX_PER_UNIT;
       const y = round.y * PX_PER_UNIT;
@@ -539,7 +708,7 @@ export class Scene {
 
       // A missile is a bright head with a long trail; a gun round is a short
       // tracer. The trail is drawn as a tapering ribbon behind the head.
-      const missile = round.kind === 2;
+      const missile = round.kind === PROJECTILE_KIND.missile;
       const length = (missile ? 26 : 16) * PX_PER_UNIT * 0.5;
       const colour = missile ? p.danger : round.isMine ? p.amberBright : p.amber;
 
@@ -553,19 +722,62 @@ export class Scene {
           .stroke({ width, color: colour, alpha: (1 - t0) * 0.7 });
       }
 
-      g.circle(x, y, missile ? 3 : 2).fill({ color: mixToWhite(colour), alpha: 0.95 });
+      const head = takeGlint();
+      head.position.set(x, y);
+      head.tint = mixToWhite(colour);
+      head.alpha = 0.95;
+      head.scale.set((missile ? 22 : 13) / head.texture.width);
+
+      live?.add(round.id);
+      if (!this.roundsSeen.has(round.id)) {
+        this.roundsSeen.add(round.id);
+        // Whoever fired it is the nearest hull to where it first appears, and
+        // the flash is carried along at that hull's own speed.
+        if (this.effects) {
+          let owner: ShipFrame | undefined;
+          let nearest = MUZZLE_REACH * MUZZLE_REACH;
+          for (const frame of frames) {
+            const d = (frame.x - round.x) ** 2 + (frame.y - round.y) ** 2;
+            if (d < nearest) {
+              nearest = d;
+              owner = frame;
+            }
+          }
+          if (owner) this.effects.muzzle(round.x, round.y, round.angle, owner.vx, owner.vy, missile, colour);
+        }
+      } else if (missile) {
+        this.effects?.trail(round.x - cos * 4, round.y - sin * 4, colour);
+      }
+    }
+    for (let i = glint; i < this.glints.length; i++) this.glints[i]!.visible = false;
+
+    // Forget rounds that are gone, so the set does not grow for a session.
+    if (this.roundsSeen.size > 0) {
+      for (const id of this.roundsSeen) if (!live?.has(id)) this.roundsSeen.delete(id);
     }
 
-    for (const canister of canisters) {
+    canisters.forEach((canister, index) => {
+      let sprite = this.canisterSprites[index];
+      if (!sprite) {
+        sprite = new Sprite(atlas.canister);
+        sprite.anchor.set(0.5);
+        this.canisterLayer.addChild(sprite);
+        this.canisterSprites.push(sprite);
+      }
       const x = canister.x * PX_PER_UNIT;
       const y = canister.y * PX_PER_UNIT;
-      const size = 3 * PX_PER_UNIT;
-      g.rect(x - size / 2, y - size / 2, size, size).stroke({
-        width: 1.5,
-        color: canister.inReach ? p.amberBright : p.textMuted,
-        alpha: canister.inReach ? 1 : 0.7,
-      });
-    }
+      sprite.visible = true;
+      sprite.position.set(x, y);
+      sprite.scale.set((4.2 * PX_PER_UNIT) / sprite.texture.width);
+      // Adrift: turning slowly, each at its own rate and from its own start.
+      const turn = hashOf(canister.id);
+      sprite.rotation = turn * 6.28 + (this.elapsedMs / 1000) * (0.25 + turn * 0.5);
+      sprite.tint = canister.inReach ? 0xffffff : 0xb9c0c9;
+      if (canister.inReach) {
+        g.circle(x, y, 5 * PX_PER_UNIT).stroke({ width: 1, color: p.amberBright, alpha: 0.7 });
+      }
+    });
+    for (let i = canisters.length; i < this.canisterSprites.length; i++) this.canisterSprites[i]!.visible = false;
   }
 
   /**
@@ -754,7 +966,7 @@ export class Scene {
    * Drawn in world space so they move with the hull, into one Graphics so the
    * cost does not scale with the number of modules on screen.
    */
-  private drawOverlays(frames: readonly ShipFrame[], self: ShipFrame | undefined): void {
+  private drawOverlays(frames: readonly ShipFrame[], self: ShipFrame | undefined, dtMs: number): void {
     const p = palette();
     const g = this.overlayLayer;
     g.clear();
@@ -771,44 +983,13 @@ export class Scene {
       const originX = frame.x * PX_PER_UNIT;
       const originY = frame.y * PX_PER_UNIT;
 
-      // Damage: scorch past half, a vented hole at zero.
-      node.art.moduleRects.forEach((rect, index) => {
-        const hp = frame.moduleHp[index];
-        if (hp === undefined) return;
-        const full = node.maxHp[index] ?? 1;
-        const fraction = full > 0 ? hp / full : 1;
-        if (fraction > 0.5) return;
-
-        const cx = rect.x + rect.width / 2;
-        const cy = rect.y + rect.height / 2;
-        const wx = originX + (cx * cos - cy * sin) * PX_PER_UNIT;
-        const wy = originY + (cx * sin + cy * cos) * PX_PER_UNIT;
-        const size = Math.min(rect.width, rect.height) * PX_PER_UNIT * 0.5;
-
-        if (fraction <= 0) {
-          // Disabled: a dark hole with a lit rim, venting.
-          g.circle(wx, wy, size * 0.8).fill({ color: 0x05070b, alpha: 0.85 });
-          g.circle(wx, wy, size * 0.8).stroke({ width: 1.5, color: p.danger, alpha: 0.8 });
-        } else {
-          g.circle(wx, wy, size * (1.1 - fraction)).fill({ color: 0x0a0c10, alpha: 0.5 });
-        }
-      });
+      this.drawScars(node, frame, dtMs);
 
       // The grid, in one of the two places it shows (the Loft is the other):
       // faint over a marked hull or one carrying damage, so a captain can read
       // which module took the hit.
       const damaged = node.maxHp.some((full, index) => (frame.moduleHp[index] ?? full) < full);
       if (frame.isTarget || damaged) this.drawGrid(g, node, frame, cos, sin, originX, originY, hairline);
-
-      // Shield bubble, only while it is carrying something.
-      if (frame.shieldFraction > 0.02) {
-        const radius = Math.max(node.art.lengthUnits, node.art.widthUnits) * 0.62 * PX_PER_UNIT;
-        g.circle(originX, originY, radius).stroke({
-          width: 1,
-          color: p.shield,
-          alpha: 0.12 + 0.22 * frame.shieldFraction,
-        });
-      }
 
       // The mark: a bracket, and hostiles read red whatever their paint.
       if (frame.isTarget || (frame.hostile && !frame.isSelf)) {
@@ -881,6 +1062,97 @@ export class Scene {
     });
   }
 
+  /**
+   * What damage has left on a hull: soot on a module past half, and on a dead
+   * one an ember that gutters and a leak of smoke. Sprites on the hull
+   * itself, so they turn with it, made the first time a module needs one and
+   * taken away if it is ever made good.
+   */
+  private drawScars(node: ShipNode, frame: ShipFrame, dtMs: number): void {
+    const atlas = fxAtlas();
+    const p = palette();
+    const cos = Math.cos(frame.angle);
+    const sin = Math.sin(frame.angle);
+
+    node.art.moduleRects.forEach((rect, index) => {
+      const full = node.maxHp[index] ?? 1;
+      const hp = frame.moduleHp[index];
+      const fraction = hp === undefined || full <= 0 ? 1 : hp / full;
+      let scar = node.scars.get(index);
+
+      if (fraction > 0.5) {
+        if (scar) {
+          scar.scorch.destroy();
+          scar.ember?.destroy();
+          node.scars.delete(index);
+        }
+        return;
+      }
+
+      const cx = (rect.x + rect.width / 2) * PX_PER_UNIT;
+      const cy = (rect.y + rect.height / 2) * PX_PER_UNIT;
+      const span = Math.min(rect.width, rect.height) * PX_PER_UNIT;
+
+      if (!scar) {
+        const scorch = new Sprite(atlas.scorch[index % atlas.scorch.length]);
+        scorch.anchor.set(0.5);
+        scorch.position.set(cx, cy);
+        scorch.rotation = index * 2.4;
+        node.root.addChild(scorch);
+        scar = { scorch, ember: undefined };
+        node.scars.set(index, scar);
+      }
+      // Wider and blacker the worse it is.
+      const worse = clamp(1 - fraction * 2, 0, 1);
+      scar.scorch.scale.set((span * (1.15 + 0.5 * worse)) / scar.scorch.texture.width);
+      scar.scorch.alpha = 0.4 + 0.5 * worse;
+
+      if (fraction > 0) {
+        if (scar.ember) {
+          scar.ember.destroy();
+          scar.ember = undefined;
+        }
+        return;
+      }
+
+      if (!scar.ember) {
+        const ember = new Sprite(atlas.glow);
+        ember.anchor.set(0.5);
+        ember.blendMode = 'add';
+        ember.position.set(cx, cy);
+        ember.tint = mix(p.danger, p.amberBright, 0.4);
+        node.root.addChild(ember);
+        scar.ember = ember;
+      }
+      // Guttering: two rates that never quite line up.
+      const now = this.elapsedMs / 1000;
+      const flicker = 0.55 + 0.25 * Math.sin(now * 9.1 + index * 1.9) + 0.2 * Math.sin(now * 23.7 + index);
+      scar.ember.alpha = frame.writtenOff ? 0 : clamp(flicker, 0.15, 1) * 0.75;
+      scar.ember.scale.set((span * 0.9) / scar.ember.texture.width);
+
+      // And the leak, in the world's frame: it is left behind as the hull goes on.
+      if (this.effects && !frame.writtenOff && this.fxRng.next() < (VENT_RATE * dtMs) / 1000) {
+        const mx = rect.x + rect.width / 2;
+        const my = rect.y + rect.height / 2;
+        this.effects.vent(frame.x + mx * cos - my * sin, frame.y + mx * sin + my * cos, frame.vx, frame.vy);
+      }
+    });
+  }
+
+  /** A struck shield's flare, falling away; nothing at all while it is merely up. */
+  private drawShield(node: ShipNode, dtMs: number): void {
+    if (node.shieldFlash <= 0) {
+      if (node.aura.visible) node.aura.visible = false;
+      return;
+    }
+    node.shieldFlash = Math.max(0, node.shieldFlash - dtMs / SHIELD_FLASH_MS);
+    const level = node.shieldFlash * node.shieldFlash;
+    node.aura.visible = true;
+    node.aura.position.copyFrom(node.root.position);
+    node.shieldArc.alpha = level;
+    node.shieldShell.alpha = level * 0.22;
+  }
+
   /** Supplied by the flight loop, which knows the hull's muzzle velocity. */
   leadPointOf:
     | ((self: ShipFrame, mark: ShipFrame) => { x: number; y: number } | undefined)
@@ -889,69 +1161,59 @@ export class Scene {
   /**
    * The engine plume, scaled by throttle.
    *
-   * Drawn rather than sprited because its length changes every frame, and a
-   * handful of triangles is cheaper than restretching a texture.
+   * A flame to a nozzle, from the atlas: a wide amber envelope, a white-hot
+   * core inside it, and a glow at the throat. Length follows the throttle and
+   * flutters at 12 Hz, so the flame is alive rather than a cone; at idle only
+   * the banked glow is left, so an engine never looks switched off.
    */
-  private drawPlume(node: ShipNode, throttle: number, dtMs: number): void {
+  private drawPlume(node: ShipNode, throttle: number, dtMs: number, dead = false): void {
     // Smooth the throttle so the plume does not pop between input frames.
     const target = clamp(throttle, 0, 1);
     const blend = 1 - Math.exp(-dtMs / 90);
     node.lastThrottle += (target - node.lastThrottle) * blend;
     const t = node.lastThrottle;
+    const seconds = this.elapsedMs / 1000;
 
-    const p = palette();
-    const plume = node.plume;
-    plume.clear();
-
-    plume.blendMode = 'add';
-
-    for (const nozzle of node.art.nozzles) {
-      const aft = nozzle.x * PX_PER_UNIT;
-      const across = nozzle.y * PX_PER_UNIT;
+    for (const [index, nozzle] of node.art.nozzles.entries()) {
+      const flame = node.flames[index];
+      if (!flame) continue;
       const halfWidth = nozzle.halfWidth * PX_PER_UNIT;
 
-      if (t < 0.02) {
-        // A banked idle glow, so an engine never looks switched off.
-        plume.circle(aft, across, halfWidth * 0.5).fill({ color: p.amberDim, alpha: 0.3 });
+      if (dead) {
+        flame.outer.visible = false;
+        flame.core.visible = false;
+        flame.glow.visible = false;
         continue;
       }
 
+      // The throat: banked at idle, blooming with the burn.
+      flame.glow.visible = true;
+      flame.glow.alpha = 0.3 + 0.5 * t;
+      flame.glow.scale.set((halfWidth * (2.4 + 2.2 * t)) / flame.glow.texture.width);
+
+      const burning = t >= 0.02;
+      flame.outer.visible = burning;
+      flame.core.visible = burning;
+      if (!burning) continue;
+
       // Length scales with throttle, per the art direction's plume recipe,
-      // with a 12 Hz flutter so the flame is alive rather than a static cone.
-      const flutter = 1 + Math.sin((this.elapsedMs / 1000) * 12 * Math.PI * 2 + across) * 0.06;
+      // with a 12 Hz flutter and a slower breath under it.
+      const flutter =
+        1 + Math.sin(seconds * 12 * Math.PI * 2 + flame.phase) * 0.06 + Math.sin(seconds * 3.1 + flame.phase * 2) * 0.03;
       const length = (18 + 46 * t) * (PX_PER_UNIT / 2) * flutter;
+      const texture = flame.outer.texture;
 
-      // Bloom at the throat. An additive fill has no falloff of its own, so a
-      // single circle reads as a flat disc with a visible edge; stacking a few
-      // with decreasing alpha approximates the gradient cheaply.
-      for (let ring = 3; ring >= 1; ring--) {
-        plume.circle(aft - halfWidth * 0.2, across, halfWidth * (0.45 * ring)).fill({
-          color: p.amber,
-          alpha: 0.05 * t,
-        });
-      }
-
-      // Outer, cooler envelope.
-      plume
-        .moveTo(aft, across - halfWidth)
-        .lineTo(aft - length, across)
-        .lineTo(aft, across + halfWidth)
-        .closePath()
-        .fill({ color: p.amber, alpha: 0.32 * t });
-
-      // Hot core.
-      plume
-        .moveTo(aft, across - halfWidth * 0.45)
-        .lineTo(aft - length * 0.62, across)
-        .lineTo(aft, across + halfWidth * 0.45)
-        .closePath()
-        .fill({ color: p.amberBright, alpha: 0.85 * t });
+      flame.outer.scale.set(length / texture.width, (halfWidth * 2.9) / texture.height);
+      flame.outer.alpha = 0.3 + 0.45 * t;
+      flame.core.scale.set((length * 0.62) / texture.width, (halfWidth * 1.5) / texture.height);
+      flame.core.alpha = 0.55 + 0.4 * t;
     }
   }
 
   destroy(): void {
     for (const node of this.ships.values()) {
       node.lit.destroy();
+      node.aura.destroy({ children: true });
       node.root.destroy({ children: true });
     }
     this.ships.clear();
@@ -967,6 +1229,13 @@ export class Scene {
     this.backdrop.destroy();
     this.root.destroy({ children: true });
   }
+}
+
+/** A number in 0..1 from an id, the same every time, for what should differ but not flicker. */
+function hashOf(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return ((h >>> 0) % 1000) / 1000;
 }
 
 /** Push a colour toward white, for the hot head of a round. */
