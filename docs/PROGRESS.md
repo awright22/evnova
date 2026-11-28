@@ -3,7 +3,9 @@
 Milestone checklist and current state. Scope lives in `docs/SPEC.md`; this file
 tracks what is done. Update it in the same commit that completes an item.
 
-**Current milestone: M10 — Polish cycles**
+**Current state: M0–M10 complete, then a ship rendering pass (2026-11-21)
+and a deep pass over interface, graphics and mechanics (2026-11-28). What is
+still open is listed under the deep pass's known issues, at the end.**
 
 Legend: `[ ]` open · `[x]` done · `[~]` in progress
 
@@ -1324,3 +1326,158 @@ of its speed. Nothing changes order against the starter. `pnpm sim`,
   two harnesses were running alongside it, and it passes on its own. It
   depends on lawful traffic being within reach and on frame timing under
   software rasterisation, so a loaded machine can starve it.
+
+## Deep pass — 2026-11-28
+
+A pass over the finished game for interface, graphics and mechanics, asked
+for by the owner after the ship rendering pass.
+
+- [x] Survey every screen and system against the art direction and the spec
+- [x] Worlds, rocks and sky as baked shaders; the berth's own world in its vista
+- [x] Effects as textured particles: plume, rounds, shield flare, damage, explosions, jets
+- [x] Jump, lane, arrival, landing and launch drawn; other hulls' lanes seen
+- [x] A title with the game's own sky behind it
+- [x] Bearings to what is off the glass; berths' roads drawn
+- [x] A mechanics audit of the game's own code, each finding checked against the source
+- [x] The audit's faults fixed where a fix was clear (table below)
+- [x] Documentation brought into line with what is built
+
+### What is now playable
+
+In the order a captain meets it.
+
+- **The title** has the Bourse's ringed world behind it with a convoy under
+  burn, drawn by the flight view's own shaders.
+- **A new captain can sign up on `pnpm dev`.** They could not: the Register
+  took the callsign and then nothing happened.
+- **The first sight in the sky is a world.** A captain starts 55 units off
+  their berth's surface, with its world filling a corner of the glass, a
+  dashed ring round it marking where a hull can be taken alongside, and
+  chevrons round the hull pointing at every berth that is out of sight, with
+  its name and range.
+- **Worlds are worlds.** Five kinds, lit from their star, with weather, seas,
+  craters or bands, lights on the night side, and a habitat ring where the
+  data gives one. Rocks are lit bodies. The sky has depth.
+- **L takes her in.** Pressed anywhere in a system, the hull makes for the
+  nearest berth, comes about in time, and is taken alongside; pressed again
+  it makes for the next berth; any touch of the helm takes it back. The hull
+  is drawn going down onto its world with an iris closing on it, and comes
+  up off it the same way.
+- **A jump is a sequence**: a ring closing on the hull and the sky falling
+  in, the view stretching into white, the lane with the hull steady in a sky
+  of lines, and the far sky coming up — pointing the way the captain
+  pointed, with the principal berth 4,500 units ahead and not twenty
+  thousand off.
+- **A fight is on the glass.** Raiders close to about 420 units before they
+  fire, lead a moving mark part of the way, and keep turning at close range.
+  A shield flares where it is struck and is otherwise not drawn; modules
+  scorch, glow and vent as they are hurt; a wreck burns down through ember.
+  The Court pays 400 marks a head on the Unlettered.
+- **A full hold is heavy.** Cargo and fuel are mass: a laden starter is 12
+  per cent slower and a laden hauler 19.
+- **The Factor's work can be done.** Carriage puts the goods aboard against a
+  returnable bond; passengers need only passage; work for a captain with no
+  standing stays within two or three lanes; a bounty says where its mark was
+  last seen and the mark turns up there.
+- **The Staple says whose monopoly a good is**, and whether patrols will
+  take it off this captain in the Home Roads. A seizure is told to the
+  captain in full; it used to be sent and never shown.
+- **An accident is an accident.** A few stray rounds across a lawful hull do
+  not post a captain. A captain who is posted can pay the Court on the way
+  alongside, with the sum shown before the key.
+- **The world moves when nobody is watching.** Berths make and eat, freight
+  sails, rocks grow back and the Bourse holds its prices at the real clock.
+
+### How to run it
+
+```bash
+pnpm dev
+```
+
+Working pages on the dev client, none of which touch the server:
+
+- `/?worlds=sheet` every berth's world; `&backdrop=1` the three regions'
+  skies; `&fx=1` each effect at several ages
+- `/?lane=hallam&heading=-30&draught=fair-wear-and-tear` the lane, held for
+  looking at (`&still=1` for the reduced-motion frame)
+- `/?hulls=sheet&zoom=1` the hulls, as before
+
+Captures:
+
+```bash
+pnpm shots -- --only title,flight-at-rest,jump-spool,jump,lane,land,port-hub
+```
+
+And how fights and arrivals come out, after changing anything they depend on:
+
+```bash
+pnpm arena
+```
+
+### What the audit found, and what was done
+
+Fourteen findings from a read-only audit that ran the game's own flight
+step, combat system, NPC brains, market, yard and exchange headless, and four
+checks against a scratch server. Each was checked against the source before
+anything was changed.
+
+| # | Finding | Done |
+|---|---|---|
+| 1 | The economy did not move at the real ten-second tick: drift, freight and rock regrowth each rounded a tick's fraction to nothing | Fixed, with tests at short ticks; the drift test changes 0 of the galaxy's stockpiles without the fix |
+| 2 | 84 to 162 seconds from a lane to a berth, three quarters of a trade leg | Fixed: 4,500 units short of the principal berth, about 22 seconds |
+| 3 | Most of the Factor's board lost money or could not be finished | Fixed for carriage, passage and bounties. Escorts are as they were: they settle when their clock runs out wherever the captain is |
+| 4 | The one paying good at the first berth is contraband, sold with no warning; seizure was silent | Told at the Staple and on seizure; the rule itself is the spec's and stands. Patrols still stand at a system's first berth only |
+| 5 | NPCs fired from off screen, could not hit a crossing hull, froze at close range, hunted without limit | Fixed and measured (`tuning.npc`) |
+| 6 | The starter died to a bridge kill at two thirds of its paper strength | Fixed: bridges 320/520/360 |
+| 7 | One stray round posted a captain; a posted captain could not pay in the Home Roads | Fixed. The size of the composition is unchanged |
+| 8 | Nothing is for sale under about 35,000 marks | **Open.** Carriage and passage now pay a new captain several hundred to two thousand a job, which shortens the road to it; the starter still cannot be refitted (`IDEAS.md`) |
+| 9 | Money printers: shorting a new world's open, pumping a maker's shares with one's own cargo, freighters as a fountain | First two fixed (going concern; margin, not turnover). The freighter fountain is **open** |
+| 10 | Repairs and fuel wrong for a hull built at a Yard; a no-change refit mended everything free | Fixed |
+| 11 | Fuel is a large tax on a starter; a captain out of fuel and marks in a one-berth system is stranded; cargo mass ignored | Cargo and fuel mass implemented (spec section 7). Price of fuel and stranding **open** |
+| 12 | Trade income is small against the sinks once the opening surplus is carried off | **Open.** Needs a soak at real time scale and the owner's view of how long a warrant should take |
+| 13 | A hull with no thruster passed the survey | Fixed |
+| 14 | A letter of marque did not license raiding | Fixed |
+
+### Balance
+
+`pnpm arena` prints the first six lines below: seeded runs through the game's
+own flight step, combat system and NPC pilots, 24 a line, with a starter
+flown by a stand-in given a person's lag and aim. The helm line is a unit
+test and the Bourse line was a one-off run of the world at its real clock.
+
+| | |
+|---|---|
+| Starter against a force-majeure | wins 24 of 24, about 28 s, about 280 damage taken |
+| Starter against a short-measure | wins 11 of 24 (was 0 to 1) |
+| Starter running from a short-measure | untouched, 24 of 24 |
+| Starter running from a force-majeure | written off 11 of 24 over two minutes; it is the faster hull, and the answer to it is to fight or to jump |
+| Starter from a lane to a lawless berth, straight in | alongside 24 of 24, untouched in 7, about 70 damage on average and none of it to the hull, 23 s |
+| Hauler, the same | alongside 24 of 24, about 130 hull damage on average |
+| Every catalogue hull on the berth's helm | arrives from 900, 4,500 and 12,000 units without overshooting |
+| Idle Bourse, six hours at the real clock | listings between 0.75 and 1.35 of their opening price, most within a tenth; one (Reprisal Ordnance) spiked to 1.97 in the first hour of a new world and came back |
+
+### Known issues
+
+- **Nothing here has been flown by a person.** Every figure above is from the
+  game's own code run headless. Raiders that hit, a hold that weighs and a
+  helm that lands are large changes to how the game feels, and an evening of
+  play may want any of the numbers moved; they are all in tuning.
+- **Lane arrival departs from the spec's wording** ("at the edge of the
+  destination system"). It is one tuning value to put back. See
+  `docs/HUMAN_TODO.md`, section 5.
+- **A hull going down to a berth is not where it is drawn**, for the 2.2
+  seconds of the approach. A round fired at the picture misses the hull.
+- **Only the captain's own jets are drawn.** Nobody else's helm is on the
+  wire.
+- **NPC hulls weigh nothing extra.** Freighters are flown empty whatever
+  they carry.
+- **The economy's drift is one transaction every ten seconds** that reads
+  every stockpile, about 12 ms on this machine. It was there before and
+  wrote nothing; it now writes a few rows on some ticks. The soak's tick
+  budget still passes.
+- **The new shaders have only run under software rasterisation**, like
+  everything else here: worlds and sky are baked once and cost nothing per
+  frame, and the particle pool is capped at 3,000, but the frame budget on a
+  real GPU is as unverified as it was. `docs/HUMAN_TODO.md`, section 3.
+- **Open from the audit**: findings 8, 11 (fuel price and stranding), 12 and
+  the freighter fountain in 9; escorts in 3; patrols at second berths in 4.

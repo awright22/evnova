@@ -346,6 +346,27 @@ If `fly deploy` fails, send me the output.
 Not blocking: I have picked a defensible default and logged it in
 `docs/DESIGN.md`. Tell me if you disagree.
 
+- **Lane arrival is no longer "at the edge of the destination system".** The
+  spec says it is. A hull now comes out 4,500 units short of the system's
+  principal berth, on the heading it jumped on, about 22 seconds from the
+  berth's roads in the starter; it was 84 to 162 seconds. If you want the long
+  approach back, raise `world.arrivalStandoff` in
+  `packages/shared/data/tuning.json`: 20,000 is about what it was. Nothing
+  else depends on it except a test that keeps it outside the raiders' ring.
+- **The balance of the deep pass has been measured, not played.** Every
+  figure in the pass's report came from the game's own code run headless.
+  The ones most worth an evening with real captains: whether raiders at 420
+  units with half lead are fair in a starter (`tuning.npc`); whether a full
+  hold at 0.4 tonnes a unit is felt without being a chore (`tuning.mass`);
+  whether carriage at the new rates is worth taking against trading
+  (`perUnit` in `commissions.json`); whether 60 damage is the right size for
+  an accident (`tuning.law.strayDamage`).
+- **Where the server runs, and when this branch goes to `main`.** Everything
+  in this pass is on `claude/trusting-planck-jet8il`. The client deploy runs
+  from `main`, and the server needs a host that stays up (section 4a is
+  written for Fly.io; a home machine behind a tunnel works too). Say which,
+  and whether you want a pull request or a merge.
+
 - **Two palette values were lightened for contrast.** Spec section 4 says to
   adjust lightness for AA while keeping the hues. Text muted `#5C6777` reached
   only 2.95:1 on a raised panel and danger `#E5484D` only 4.33:1, both failing

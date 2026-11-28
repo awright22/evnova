@@ -2,6 +2,18 @@
 
 Written at the end of M10, against the branch `claude/trusting-planck-jet8il`.
 
+> **Read with the deep pass of 2026-11-28.** A later pass over the finished
+> game found faults this report's table does not show, because nothing that
+> was green was checking for them: the economy did not move at the world's
+> real pace (every check ran an accelerated clock); cargo and fuel were never
+> counted as mass, which spec section 7 requires; most of the Factor's
+> deliveries could not be finished at a profit and passenger work needed a
+> cargo it never named; berth repairs and fuel were wrong for any hull built
+> at a Yard; a new captain could not get past the Register on `pnpm dev`.
+> All of those are fixed. What was found, what was changed and what is still
+> open is in the last section of `docs/PROGRESS.md`; the decisions are in
+> `docs/DESIGN.md`.
+
 ## The completion condition
 
 Spec section 18 closes the project when all milestones are checked off,

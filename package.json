@@ -17,6 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "tsx tools/soak/src/main.ts",
+    "arena": "tsx tools/arena/src/main.ts",
     "shots": "tsx tools/shots/src/main.ts",
     "perf": "tsx tools/perf/src/main.ts",
     "bot": "tsx tools/bot/src/main.ts",

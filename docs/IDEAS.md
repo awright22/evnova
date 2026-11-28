@@ -51,7 +51,56 @@ with a paper trail.
 
 ---
 
+**Consignments drawn from the berth.** A commission's goods are conjured when
+it is taken and vanish when it is delivered, as settlement always made them
+vanish. Taking them out of the posting berth's stock and putting them into the
+destination's would make a captain on the Factor's work part of the Reach's
+freight, and a berth that is short would post work to be supplied.
+*Cost: small to medium. A berth with nothing on the shelf could post nothing,
+and a destination at capacity would have to refuse or overflow.*
+
+**Passengers take up room.** Assessors, crew and yard hands are carried for
+nothing: no hold, no bunk. A passenger commodity that cannot be bought or sold
+would make "cargo that complains" literal.
+*Cost: medium. Cargo is keyed by commodity everywhere; a second kind of thing
+in a hold touches the Staple, boarding, canisters and the hold readout.*
+
+**The starter on the books.** The first purchase a captain can make is a whole
+hull at about 35,000 marks, because the starter is a catalogue draught and
+cannot be refitted: one more cargo bay is quoted as a new hull. Entering it on
+the captain's books as a hull of their own would let a first evening buy a
+bay for about 1,600. Its gift value would have to be kept out of insurance
+claims and refit refunds, or stripping it or losing it mints marks.
+*Cost: medium, and all of it in the exploits.*
+
+**A world that settles before it opens.** A new world's stockpiles open
+leaning and freight spends the first hours evening them out, which shows on
+the Bourse as an opening spike in whoever makes the goods being moved
+(Reprisal Ordnance nearly doubled in the first hour of an idle world and came
+back). Running the economy for a day before the first captain arrives would
+open it at rest.
+*Cost: small.*
+
 ## Ships and combat
+
+**Arriving with way on.** A hull comes out of a lane at rest. Carrying some of
+its speed in along the heading would suit the lane's picture.
+*Cost: small. The captain's row has no velocity; it would ride the join.*
+
+**A camera that widens for a fight.** Engagements now happen at 250 to 580
+units and the glass shows 640 across at rest. Easing the zoom out while a
+hostile is within reach would keep both hulls in frame.
+*Cost: small.*
+
+**A patrol at every berth.** Patrols stand over a system's first berth only.
+A second berth ten thousand units off is never scanned, so the monopoly rule
+catches only the captain who does not know that.
+*Cost: small in code; a balance question for smuggling.*
+
+**Freighters that carry what a berth made.** A company freighter's consignment
+is conjured when it spawns. Debiting it from the producing berth would close
+the last fountain: sinking freighters in the Marque is cargo from nowhere.
+*Cost: small to medium.*
 
 **Module wear.** Modules degrade with use and need servicing, not only repair
 after damage. Would make the Yard a routine stop rather than an emergency one.

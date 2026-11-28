@@ -14,7 +14,7 @@ Persistent multiplayer space trading and combat game for a small private group. 
 - `packages/shared`: simulation, formulas, message types, content data and schemas.
 - `packages/server`: rooms, world services, persistence.
 - `packages/client`: rendering, interface, audio, input.
-- `tools/`: bot client, soak sim, screenshot harness, performance capture.
+- `tools/`: bot client, soak sim, combat arena, screenshot harness, performance capture.
 
 ## Starting or resuming
 After any restart or context compaction:
@@ -28,6 +28,7 @@ These keep working from Milestone 0 onward.
 - `pnpm check`: typecheck, lint, unit tests
 - `pnpm test`: unit and invariant tests
 - `pnpm sim`: headless bot soak with a written report
+- `pnpm arena`: seeded fights and lane arrivals through the game's own step, as a table
 - `pnpm shots`: screenshots and frame sequences of every screen into `artifacts/shots/`
 - `pnpm build`: production client and server builds
 
@@ -64,6 +65,17 @@ Run servers as background processes and stop them when you're done with them. A 
   reported as a verdict about the netcode.
 - Read the component before filing a finding about what a screen does. Cycle 3 wrote up two
   screens' intended behaviour as a fault and then wrote a fix that asked them to undo it.
+- Anything the world's clock steps is tested at the world's own tick as well as over one long
+  step. The economy ticks every ten seconds and stock is a whole number; drift, freight and
+  rock regrowth each rounded a tick's fraction away, so a deployed world never moved, and
+  every check ran an accelerated clock and passed.
+- A tool takes the game's numbers from the game. Import the constant; never write out a range,
+  a speed or a radius that `packages/shared` defines. The mining check flew home to a
+  written-out 180 units from a berth and judged "in reach" against a written-out 420; when
+  the landing range changed it reported that cargo could not be flown home.
+- A harness that waits on a timer for something the server reports is waiting on this box's
+  speed. Wait on the state. Two travel screens photographed the far system under the
+  spool's name.
 - Keep written docs as long as their content needs. No filler sections or repeated summaries.
 
 ## Assets

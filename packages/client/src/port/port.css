@@ -13,6 +13,41 @@
   background: var(--void);
 }
 
+/*
+ * The berth comes up out of the dark the landing's iris closed to, so the
+ * iris and the berth are one movement and not a cut. Opacity only, which
+ * reduced motion keeps and shortens.
+ */
+.port::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: var(--void);
+  opacity: 0;
+  animation: port-arrive 280ms var(--ease-exit) both;
+}
+
+:root[data-motion='reduced'] .port::after {
+  animation-duration: var(--motion-instant);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .port::after {
+    animation-duration: var(--motion-instant);
+  }
+}
+
+@keyframes port-arrive {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .port:focus {
   outline: none;
 }

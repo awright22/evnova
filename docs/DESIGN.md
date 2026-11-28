@@ -1053,10 +1053,11 @@ which discards the turn, so a raider that reached its mark stopped dead
 beside it. `tuning.npc`: engage 420, break off 160, half the lead, 0.06 rad
 of wander, and a leash of 3,000 units from the hunter's own station. Full
 lead with a steady hand was measured first and kills a starter whatever it
-does. Measured as shipped, 24 runs each: a starter beats a force-majeure 24
-of 24 in about 28 seconds; beats a short-measure 10 of 24; runs from a
-short-measure untouched; flies in from a lane to a lawless berth alongside
-48 of 48, untouched in 22.
+does. Measured as shipped by `pnpm arena`, 24 runs a line: a starter beats a
+force-majeure 24 of 24 in about 28 seconds; beats a short-measure 11 of 24;
+runs from a short-measure untouched; flies in from a lane to a lawless berth
+alongside 24 of 24, untouched in 7. The arena is the game's own step run
+headless (`tools/arena`), and is what to run after changing any of this.
 
 **2026-11-28. Bridges are stronger.**
 A hull is written off when its bridge goes, and the starter's 140-point

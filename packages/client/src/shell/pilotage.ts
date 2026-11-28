@@ -57,7 +57,7 @@ export const ENDORSEMENT_TEXT: Record<Endorsement, EndorsementText> = {
   land: {
     heading: 'Alongside',
     instruction: 'Bring her in to a berth and make fast.',
-    keys: 'Come alongside, inside the ring',
+    keys: 'L takes her in, or fly inside the ring and come alongside',
     where: 'sky',
   },
   buy: {

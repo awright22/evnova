@@ -119,6 +119,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  tools/arena:
+    dependencies:
+      '@marque/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@marque/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+
   tools/audio:
     dependencies:
       '@marque/harness':
