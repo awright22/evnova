@@ -4,7 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#070a10" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!--
+      For a phone. Added to its home screen, the game opens without the
+      browser's bars, which on a phone held sideways take about an eighth of
+      the height. The manifest asks for that; the tags after it ask the same
+      of an iPhone in the older way, which every version of it understands.
+    -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Marque" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Marque</title>
     <meta
       name="description"

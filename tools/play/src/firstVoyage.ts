@@ -6,16 +6,19 @@
  * played it, signs up, and works through all seven using only what the
  * interface shows, recording each as it is endorsed.
  *
- * It is here, and not inside one session, because two sessions fly it: the
- * new-player session against a server (`onboarding.ts`) and the single-player
- * build against none (`solo.ts`). The client is the same in both, so the
- * voyage is the same, and a fix to it is a fix to both.
+ * It is here, and not inside one session, because three sessions fly it: the
+ * new-player session against a server (`onboarding.ts`), the single-player
+ * build against none (`solo.ts`), and that build again on a phone, with
+ * nothing but thumbs (`phone.ts`). The client is the same in all of them, so
+ * the voyage is the same, and a fix to it is a fix to each. What differs is
+ * how a thing is pressed, which is the caller's `Hands`.
  */
 
 import type * as Playwright from 'playwright';
 
 import type { StorageKeys } from '@marque/harness';
 
+import { KEYS, type Hands } from './hands.ts';
 import { sleep, type Notebook } from './harness.ts';
 
 /** The seven, in the order the clerk asks for them. */
@@ -44,6 +47,10 @@ export async function firstVoyage(
   callsign: string,
   /** Where the build being played keeps a captain: it differs between the two. */
   keys: StorageKeys,
+  /** How this captain presses things. A keyboard and a mouse, unless told otherwise. */
+  hands: Hands = KEYS,
+  /** Told as each screen of the voyage comes up, for a session that wants a picture of it. */
+  onStage: (stage: string) => Promise<void> = () => Promise.resolve(),
 ): Promise<void> {
   const record = (name: string, passed: boolean, detail = ''): void => {
     book.record(name, passed, detail);
@@ -79,22 +86,26 @@ export async function firstVoyage(
   await page.goto(baseUrl, { waitUntil: 'networkidle' });
   await page.waitForSelector('.title__plate', { timeout: 30_000 });
   record('the title screen comes up', true);
+  await onStage('title');
 
-  await page.getByRole('button', { name: /enter the register|back to the reach/i })
-    .first()
-    .click({ timeout: 10_000 });
+  await hands.press(
+    page.getByRole('button', { name: /enter the register|back to the reach/i }).first(),
+    { timeout: 10_000 },
+  );
 
   await page.waitForSelector('.register', { timeout: 20_000 });
   record('the first door opens the Register', true);
+  await onStage('register');
 
   await page.locator('.register__input').first().fill(callsign);
-  await page.getByRole('button', { name: /file for an open ticket/i }).first().click();
+  await hands.press(page.getByRole('button', { name: /file for an open ticket/i }).first());
 
   // The recovery phrase, shown once with nothing else to press. A new
   // captain reads it and says so; so does this.
   await page.waitForSelector('.register__phrase', { timeout: 30_000 });
   record('the recovery phrase is shown once, on its own', true);
-  await page.getByRole('button', { name: /i have written it down/i }).first().click();
+  await onStage('recovery-phrase');
+  await hands.press(page.getByRole('button', { name: /i have written it down/i }).first());
 
   await page.waitForSelector('.hud', { timeout: 60_000 });
   record('a new captain reaches the sky', true);
@@ -102,6 +113,7 @@ export async function firstVoyage(
 
   await page.waitForSelector('.pilotage', { timeout: 20_000 });
   record('the provisional ticket is on screen', true);
+  await onStage('sky');
 
   // --- 1. Under way ----------------------------------------------------
   //
@@ -109,26 +121,28 @@ export async function firstVoyage(
   // the instruments say it is rather than for a guessed number of seconds:
   // a slow hull on a slow machine is not a captain who did not press the
   // key, and the failure said nothing about which it was.
-  await page.focus('body');
-  await page.keyboard.down('ArrowUp');
+  const letGo = await hands.burn(page);
   let fastest = 0;
   // Polled tightly and let go the moment it is moving: the endorsement
   // wants sixty units a second, and every extra second of burn is distance
-  // from the berth the next endorsement needs.
-  for (let i = 0; i < 40; i += 1) {
+  // from the berth the next endorsement needs. Long enough for a hull that
+  // has to come round to a heading before its engine is lit.
+  for (let i = 0; i < 80; i += 1) {
     await page.waitForTimeout(150);
     fastest = Math.max(fastest, await speedOf(page));
     if (fastest > 65) break;
   }
-  await page.keyboard.up('ArrowUp');
+  await onStage('under-way');
+  await letGo();
   record('under way', await endorsed('fly'), `reached ${Math.round(fastest)} u/s`);
 
   // --- 2. Alongside ----------------------------------------------------
   //
   // By the helm the ticket itself points a new captain at: "L takes her in".
-  const takenIn = await takeHerIn(page);
+  const takenIn = await takeHerIn(page, hands);
   record('alongside', await endorsed('land'), takenIn);
   await page.waitForTimeout(600);
+  await onStage('berth');
 
   // The berth's own note, which a new captain meets here first.
   const berthHint = await page.locator('.hint').count();
@@ -147,15 +161,17 @@ export async function firstVoyage(
   // making fast on a berth that may be anywhere in the system, and a
   // harness that cannot do it reports onboarding as stuck when the thing
   // that is stuck is the harness.
-  await openCounter(page, /open the floor/i, '.staple__table');
-  await dismissHint(page);
-  await page.locator('.staple__order:not([disabled])').first().click({ noWaitAfter: true });
+  await openCounter(page, hands, /open the floor/i, '.staple__table');
+  await onStage('staple-note');
+  await dismissHint(page, hands);
+  await onStage('staple');
+  await hands.press(page.locator('.staple__order:not([disabled])').first(), { noWaitAfter: true });
   record('laden', await endorsed('buy'));
   await page.waitForTimeout(900);
 
   const sell = page.locator('.staple__row').first().locator('.staple__order').nth(1);
   if ((await sell.count()) > 0 && (await sell.isEnabled())) {
-    await sell.click({ noWaitAfter: true });
+    await hands.press(sell, { noWaitAfter: true });
   }
   record('discharged', await endorsed('sell'));
   await page.waitForTimeout(800);
@@ -165,37 +181,40 @@ export async function firstVoyage(
   // The clerk asks in voyage order and counts an endorsement earned out of
   // turn, which is the point of doing it this way: a new captain looks in
   // at the counters in front of them rather than in the order of a list.
-  await page.getByRole('button', { name: /back to the berth/i }).first().click();
+  await hands.press(page.getByRole('button', { name: /back to the berth/i }).first());
   await page.waitForTimeout(500);
 
-  await openCounter(page, /open the yard/i, '.grid');
-  await dismissHint(page);
+  await openCounter(page, hands, /open the yard/i, '.grid');
+  await dismissHint(page, hands);
+  await onStage('yard');
   record('surveyed', await endorsed('yard'));
-  await page.getByRole('button', { name: /back to the berth|leave the yard|close/i })
-    .first()
-    .click();
+  await hands.press(
+    page.getByRole('button', { name: /back to the berth|leave the yard|close/i }).first(),
+  );
   await page.waitForTimeout(600);
 
-  await openCounter(page, /open the bourse/i, '.bourse');
-  await dismissHint(page);
+  await openCounter(page, hands, /open the bourse/i, '.bourse');
+  await dismissHint(page, hands);
+  await onStage('bourse');
   record('subscribed', await endorsed('bourse'));
-  await page.getByRole('button', { name: /back to the berth|leave|close/i }).first().click();
+  await hands.press(page.getByRole('button', { name: /back to the berth|leave|close/i }).first());
   await page.waitForTimeout(600);
 
   // --- 4. Cleared outward ----------------------------------------------
-  await page.getByRole('button', { name: /launch/i }).first().click({ timeout: 10_000 });
+  await hands.press(page.getByRole('button', { name: /launch/i }).first(), { timeout: 10_000 });
   await page.waitForSelector('.hud', { timeout: 30_000 });
-  await page.focus('body');
   await page.waitForTimeout(1200);
 
-  await page.keyboard.press('KeyM');
+  await hands.chart(page);
   await page.waitForSelector('.chart', { timeout: 20_000 });
-  await dismissHint(page);
+  await dismissHint(page, hands);
   await page.waitForTimeout(400);
+  await onStage('chart');
   const plot = page.getByRole('button', { name: /plot the course/i }).first();
-  if ((await plot.count()) > 0) await plot.click();
+  if ((await plot.count()) > 0) await hands.press(plot);
   await page.waitForTimeout(800);
-  await page.keyboard.press('KeyJ');
+  await onStage('course-plotted');
+  await hands.spool(page);
   record('cleared outward', await endorsed('jump', 40_000));
   await page.waitForTimeout(2000);
 
@@ -210,7 +229,8 @@ export async function firstVoyage(
 }
 
 /**
- * Make fast alongside, the way the ticket tells a new captain to: press L.
+ * Make fast alongside, the way the ticket tells a new captain to: press L,
+ * or the button that stands in for it on a phone.
  *
  * L is a helm as well as a request. Pressed anywhere in a system, at any
  * speed, it makes for the nearest berth, slows into its roads and asks to be
@@ -227,7 +247,7 @@ export async function firstVoyage(
  * step, having passed there one commit earlier. The game's own helm does
  * not depend on this script's timing.
  */
-async function takeHerIn(page: Playwright.Page): Promise<string> {
+export async function takeHerIn(page: Playwright.Page, hands: Hands): Promise<string> {
   /** What the travel panel says, which is where the helm reports itself. */
   const panel = async (): Promise<string> =>
     ((await page.locator('.hud__travel').first().textContent({ timeout: 500 }).catch(() => '')) ?? '')
@@ -246,8 +266,8 @@ async function takeHerIn(page: Playwright.Page): Promise<string> {
       // Said with the result, so that a run which needed to ask twice shows
       // it, and shows what the glass read when it did.
       return presses === 1
-        ? 'L pressed once'
-        : `L pressed ${presses} times; before each the glass read: ${seen.join(' | ')}`;
+        ? `${hands.berthControl} pressed once`
+        : `${hands.berthControl} pressed ${presses} times; before each the glass read: ${seen.join(' | ')}`;
     }
 
     // The berth's helm has her while the panel says so. A press in that
@@ -259,16 +279,18 @@ async function takeHerIn(page: Playwright.Page): Promise<string> {
       // Not taken, or let go: a berth that declines an approach hands the
       // helm back, and a captain reads why and asks again. So does this.
       const why = await refusal();
-      seen.push(`"${says || 'nothing on the panel'}"${why === '' ? '' : `, refused: "${why}"`}`);
-      await page.keyboard.press('KeyL');
-      presses += 1;
+      // Counted only when something was there to press: see `Hands.berth`.
+      if (await hands.berth(page)) {
+        seen.push(`"${says || 'nothing on the panel'}"${why === '' ? '' : `, refused: "${why}"`}`);
+        presses += 1;
+      }
     }
     await page.waitForTimeout(500);
   }
 
   throw new Error(
     `the berth was not reached within ${TAKEN_IN_WITHIN_MS / 1000} s of asking. ` +
-      `L was pressed ${presses} time(s); before each press the glass read: ${seen.join(' | ')}`,
+      `${hands.berthControl} was pressed ${presses} time(s); before each press the glass read: ${seen.join(' | ')}`,
   );
 }
 
@@ -283,7 +305,7 @@ async function takeHerIn(page: Playwright.Page): Promise<string> {
 const TAKEN_IN_WITHIN_MS = 150_000;
 
 /** What the instruments say the hull is doing. */
-async function speedOf(page: Playwright.Page): Promise<number> {
+export async function speedOf(page: Playwright.Page): Promise<number> {
   const text = await page.locator('.hud__speed-value').first().textContent();
   const value = Number((text ?? '').replace(/[^0-9.-]/g, ''));
   return Number.isFinite(value) ? value : 0;
@@ -292,12 +314,13 @@ async function speedOf(page: Playwright.Page): Promise<number> {
 /** Open a counter from the berth, and wait for what it opens. */
 async function openCounter(
   page: Playwright.Page,
+  hands: Hands,
   name: RegExp,
   settle: string,
 ): Promise<void> {
   const control = page.locator('.port__service-list').getByRole('button', { name });
   if ((await control.count()) === 0) return;
-  await control.first().click();
+  await hands.press(control.first());
   await page.waitForSelector(settle, { timeout: 30_000 }).catch(() => undefined);
   await page.waitForTimeout(500);
 }
@@ -308,10 +331,10 @@ async function openCounter(
  * A new captain meets one on every counter, and a note over the control the
  * script is about to press is a note the script would click instead.
  */
-async function dismissHint(page: Playwright.Page): Promise<void> {
+async function dismissHint(page: Playwright.Page, hands: Hands): Promise<void> {
   const noted = page.locator('.hint__dismiss');
   if ((await noted.count()) > 0) {
-    await noted.first().click();
+    await hands.press(noted.first());
     await page.waitForTimeout(300);
   }
 }

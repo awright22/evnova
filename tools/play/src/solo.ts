@@ -27,23 +27,18 @@
  *   pnpm play:solo -- --slow 6     the same, with every page six times slower
  */
 
-import { resolve } from 'node:path';
-
 import type * as Playwright from 'playwright';
 
 import { storageKeys } from '@marque/harness';
 import { TICK_RATE } from '@marque/shared';
-import { findChromium, LAUNCH_ARGS } from '@marque/shots/browser';
-import { start } from '@marque/shots/processes';
 import { SOLO_HOST } from '@marque/solo/protocol';
 
 import { firstVoyage, watchForProblems } from './firstVoyage.ts';
-import { Notebook, REPO_ROOT, slowPages, slowdownAsked } from './harness.ts';
-import { serveStatic, type StaticSite } from './staticSite.ts';
+import { Notebook, slowPages, slowdownAsked } from './harness.ts';
+import { withSoloSite } from './soloSite.ts';
+import type { StaticSite } from './staticSite.ts';
 
 const SITE_PORT = 4176;
-/** The sub-path the site is served under, as a repository's name is on GitHub Pages. */
-const MOUNT = 'marque';
 const CALLSIGN = 'Sailing Alone';
 /** The captain entered in the throwaway world. */
 const PASSING = 'Passing Through';
@@ -80,30 +75,7 @@ function record(name: string, passed: boolean, detail = ''): void {
 }
 
 async function main(): Promise<void> {
-  console.log('Building the single-player site...');
-  const build = start('single-player build', 'pnpm', ['--filter', '@marque/solo', 'run', 'build'], {
-    cwd: REPO_ROOT,
-  });
-  const code = await new Promise<number>((done) => build.child.on('exit', (exit) => done(exit ?? 1)));
-  if (code !== 0) throw new Error(`the single-player build failed:\n${build.output()}`);
-
-  const site = await serveStatic(resolve(REPO_ROOT, 'packages/solo/dist'), MOUNT, SITE_PORT);
-  console.log(`Serving the built files at ${site.url}, and nothing else.`);
-
-  const playwright = (await import('playwright')) as typeof Playwright;
-  const executablePath = findChromium();
-  const browser = await playwright.chromium.launch({
-    args: [...LAUNCH_ARGS, '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
-    ...(executablePath ? { executablePath } : {}),
-  });
-
-  try {
-    await play(browser, site);
-  } finally {
-    await browser.close().catch(() => undefined);
-    await site.close();
-  }
-
+  await withSoloSite(SITE_PORT, play);
   await book.report('solo');
 }
 

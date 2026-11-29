@@ -19,6 +19,7 @@
     "sim": "tsx tools/soak/src/main.ts",
     "arena": "tsx tools/arena/src/main.ts",
     "shots": "tsx tools/shots/src/main.ts",
+    "icons": "tsx tools/shots/src/icons.ts",
     "perf": "tsx tools/perf/src/main.ts",
     "bot": "tsx tools/bot/src/main.ts",
     "build": "pnpm --filter @marque/server --filter @marque/client run build",
@@ -42,7 +43,8 @@
     "audio": "tsx tools/audio/src/main.ts",
     "play:new": "tsx tools/play/src/onboarding.ts",
     "play:late": "tsx tools/play/src/late.ts",
-    "play:solo": "tsx tools/play/src/solo.ts"
+    "play:solo": "tsx tools/play/src/solo.ts",
+    "play:phone": "tsx tools/play/src/phone.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

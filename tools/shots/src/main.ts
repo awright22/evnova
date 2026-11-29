@@ -9,6 +9,8 @@
  *
  *   pnpm shots
  *   pnpm shots -- --only boot-linked --viewport 1920x1080
+ *   pnpm shots -- --phone             every screen as a phone held sideways sees it
+ *   pnpm shots -- --phone --viewport 640x360
  */
 
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
@@ -20,7 +22,7 @@ import { parseArgs } from 'node:util';
 // dependency that the harness imports dynamically and degrades without.
 import type * as Playwright from 'playwright';
 
-import { findChromium, LAUNCH_ARGS } from './browser.ts';
+import { findChromium, LAUNCH_ARGS, PHONE } from './browser.ts';
 import { SCREENS, type Screen } from './screens.ts';
 import { sleep, start, waitForHttp, type ManagedProcess } from './processes.ts';
 import { requirePortFree, storageKeys, type StorageKeys } from '@marque/harness';
@@ -36,6 +38,8 @@ interface Options {
   outDir: string;
   viewport: { width: number; height: number };
   scale: number;
+  /** Capture as a phone: a touch screen, which is what makes the client draw its helm on the glass. */
+  phone: boolean;
   only: string | undefined;
   serverPort: number;
   previewPort: number;
@@ -55,9 +59,10 @@ function parseOptions(): Options {
   const { values } = parseArgs({
     args: cliArgs(),
     options: {
-      out: { type: 'string', default: 'artifacts/shots' },
-      viewport: { type: 'string', default: '1440x900' },
-      scale: { type: 'string', default: '2' },
+      out: { type: 'string' },
+      viewport: { type: 'string' },
+      scale: { type: 'string' },
+      phone: { type: 'boolean', default: false },
       only: { type: 'string' },
       'server-port': { type: 'string', default: '2577' },
       'preview-port': { type: 'string', default: '4173' },
@@ -65,19 +70,37 @@ function parseOptions(): Options {
     },
   });
 
-  const match = /^(\d+)x(\d+)$/.exec(values.viewport);
-  if (!match) throw new Error(`--viewport must look like 1440x900`);
+  // A phone has its own defaults, and its own folder: its pictures are of
+  // the same screens under the same names, and must not replace the others.
+  const phone = values.phone === true;
+  const kind = phone ? PHONE_DEFAULTS : DESKTOP_DEFAULTS;
+
+  const match = /^(\d+)x(\d+)$/.exec(values.viewport ?? kind.viewport);
+  if (!match) throw new Error(`--viewport must look like ${kind.viewport}`);
 
   return {
-    outDir: resolve(REPO_ROOT, values.out),
+    outDir: resolve(REPO_ROOT, values.out ?? kind.out),
     viewport: { width: Number(match[1]), height: Number(match[2]) },
-    scale: Number(values.scale),
+    scale: Number(values.scale ?? kind.scale),
+    phone,
     only: values.only,
     serverPort: Number(values['server-port']),
     previewPort: Number(values['preview-port']),
     keepBuild: values['keep-build'] === true,
   };
 }
+
+const DESKTOP_DEFAULTS = { out: 'artifacts/shots', viewport: '1440x900', scale: '2' } as const;
+
+/** A phone held sideways, unless the run names another size for it. */
+const PHONE_DEFAULTS = {
+  out: 'artifacts/shots-phone',
+  viewport: `${PHONE.viewport.width}x${PHONE.viewport.height}`,
+  scale: String(PHONE.deviceScaleFactor),
+} as const;
+
+/** What makes a page a phone's, for the browser, whatever size it is given. */
+const PHONE_CONTEXT = { hasTouch: PHONE.hasTouch, isMobile: PHONE.isMobile } as const;
 
 async function main(): Promise<void> {
   const options = parseOptions();
@@ -393,6 +416,7 @@ async function main(): Promise<void> {
       capturedAt: new Date().toISOString(),
       viewport: options.viewport,
       deviceScaleFactor: options.scale,
+      phone: options.phone,
       screens: captured,
     };
     await writeFile(
@@ -442,6 +466,7 @@ async function openCompanion(
     viewport: options.viewport,
     colorScheme: 'dark',
     reducedMotion: 'reduce',
+    ...(options.phone ? PHONE_CONTEXT : {}),
   });
   const page = await context.newPage();
   await page.addInitScript(
@@ -486,6 +511,20 @@ const EXPERIENCED = [
   'register', 'range', 'boarding',
 ] as const;
 
+/**
+ * How far the page reaches past the window, down and across.
+ *
+ * A capture is taken by a browser that hides its scrollbars, so a picture
+ * cannot show that a screen scrolls: one that was meant to fit and is a
+ * pixel too tall looks exactly right in it. So it is measured and said. A
+ * string, because these tools are typed for Node and this runs in the page.
+ */
+const HOW_FAR_THE_PAGE_REACHES = `(() => {
+  const root = document.getElementById('root');
+  if (!root) return null;
+  return { down: root.scrollHeight - root.clientHeight, across: root.scrollWidth - root.clientWidth };
+})()`;
+
 async function capture(
   browser: Playwright.Browser,
   baseUrl: string,
@@ -499,6 +538,7 @@ async function capture(
     deviceScaleFactor: options.scale,
     colorScheme: 'dark',
     reducedMotion: 'no-preference',
+    ...(options.phone ? PHONE_CONTEXT : {}),
   });
 
   const page = await context.newPage();
@@ -630,6 +670,17 @@ async function capture(
         path: resolve(options.outDir, file),
         fullPage: screen.fullPage === true,
       });
+    }
+
+    const reach = await page.evaluate<{ down: number; across: number } | null>(
+      HOW_FAR_THE_PAGE_REACHES,
+    );
+    if (reach === null) {
+      console.warn(`  ! ${screen.name}: the page has no #root, so whether it scrolls was not measured`);
+    } else if (reach.down > 0 || reach.across > 0) {
+      console.log(
+        `    ${screen.name} is larger than the window: ${reach.down} px down, ${reach.across} px across`,
+      );
     }
 
     return file;

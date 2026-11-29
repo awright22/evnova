@@ -178,6 +178,15 @@ jobs:
       - name: Play it with nothing behind it
         run: pnpm play:solo
 
+      # The same site on a page the browser treats as a phone held sideways:
+      # a touch screen and a phone's viewport. The client has to draw its
+      # helm on the glass unasked, and a first voyage has to be flown, landed,
+      # traded and jumped with taps alone and not one key. It is Chromium
+      # behaving as a phone and not a phone: it catches a control that cannot
+      # be reached, and nothing that only Safari does differently.
+      - name: Play it on a phone, with nothing but thumbs
+        run: pnpm play:phone
+
   image:
     name: The server image builds
     runs-on: ubuntu-latest

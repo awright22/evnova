@@ -471,6 +471,17 @@ async function engageNearest(
   // fast enough to fly with.
   await page.keyboard.down('Space');
 
+  // Whether rounds are telling, which is the only proof that the gunner is
+  // on its mark. "On the mark" below is a reckoning from an assumed width of
+  // hull, and close in that reckoning is generous: a sweep's `posted` capture
+  // sat 0.25 radians off a mark 68 units away, inside its tolerance, holding
+  // the trigger and missing, while the mark's shield came back to full and
+  // the ninety seconds ran out. So what the mark has left is watched, and a
+  // gunner that believes it is on and is hitting nothing aims tighter.
+  let leftBefore = first.markShield + first.markHp;
+  let toldAt = Date.now();
+  let narrowing = 1;
+
   try {
     let said = 0;
     while (Date.now() < deadline) {
@@ -519,12 +530,19 @@ async function engageNearest(
         );
       }
 
+      const left = aim.markShield + aim.markHp;
+      if (left < leftBefore - 0.5) toldAt = Date.now();
+      leftBefore = left;
+
       // How wide the mark is from here. Close in, almost any facing hits, and
       // holding out for a tight bearing just saws the nose back and forth.
-      const tolerance = Math.min(
-        MAX_AIM_TOLERANCE,
-        Math.max(AIM_TOLERANCE, Math.atan2(HULL_HALF_WIDTH, Math.max(1, aim.range))),
-      );
+      // Narrowed when that turns out not to be so: see `narrowing`.
+      const tolerance =
+        narrowing
+        * Math.min(
+          MAX_AIM_TOLERANCE,
+          Math.max(AIM_TOLERANCE, Math.atan2(HULL_HALF_WIDTH, Math.max(1, aim.range))),
+        );
 
       // Far out, close first and aim later.
       //
@@ -591,6 +609,16 @@ async function engageNearest(
       // On the mark and in range: let the guns work.
       await page.waitForTimeout(400);
 
+      // And if they are not working, the mark is narrower than was reckoned.
+      if (Date.now() - toldAt > NOTHING_TOLD_MS && narrowing > LEAST_NARROWING) {
+        narrowing /= 2;
+        toldAt = Date.now();
+        console.log(
+          `    gunner on ${held} was inside ${tolerance.toFixed(2)}rad and nothing told: `
+          + `aiming inside ${(tolerance / 2).toFixed(2)}rad`,
+        );
+      }
+
       // Stop once rounds are actually landing, leaving the trigger down and
       // the hull on the mark. A capture taken here shows a fight in progress
       // rather than its aftermath from across the system.
@@ -634,6 +662,16 @@ async function engageNearest(
 
   return true;
 }
+
+/**
+ * How long a gunner that reckons it is on its mark fires without anything
+ * telling before it stops trusting the reckoning. A gun that is on fires
+ * several times in this; a shield left alone for this long is coming back.
+ */
+const NOTHING_TOLD_MS = 6000;
+
+/** The tightest the reckoning is ever narrowed to, as a share of itself. */
+const LEAST_NARROWING = 1 / 8;
 
 /** How close to the bearing counts as on the mark, at the edge of reach. */
 const AIM_TOLERANCE = 0.12;
@@ -1539,7 +1577,13 @@ export const SCREENS: readonly Screen[] = [
         await page.fill('.yard__name', hull);
         await page.click('.yard__actions button:text("Build")');
         await page.waitForTimeout(900);
-        await page.click('.yard__tools button:text("Close")');
+        // Whichever way out of the Yard is drawn: Close among its tools,
+        // or the one that stays in the corner on a small glass.
+        await page
+          .locator('.yard')
+          .getByRole('button', { name: /^(close|back to the berth)$/i })
+          .first()
+          .click();
         await page.waitForSelector('.port', { timeout: 20_000 });
       }
 
@@ -1933,6 +1977,48 @@ export const SCREENS: readonly Screen[] = [
       await page.waitForSelector('.chat__input', { timeout: 20_000 });
       await page.keyboard.type('Fair winds. I am alongside at the Bourse if', { delay: 8 });
       await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: 'chat-at-rest',
+    description:
+      'What has just been said, with the composer shut: how chat looks for all but the moments a captain is typing.',
+    path: '/?callsign=Word%20Passed',
+    settle: '.hud',
+    settleMs: 900,
+    bots: 2,
+    companions: [
+      {
+        seed: { callsign: 'Hailing Distance', at: 'the-bourse' },
+        act: async (page) => {
+          await page.waitForSelector('.hud', { timeout: 120_000 });
+          await page.waitForTimeout(1500);
+          await page.keyboard.press('Enter');
+          await page.waitForSelector('.chat__input', { timeout: 20_000 });
+          await page.keyboard.type('Leaf is thin at Tolliver. I came out light.', { delay: 8 });
+          await page.keyboard.press('Enter');
+        },
+      },
+    ],
+    act: async (page) => {
+      for (const line of [
+        'Anyone running Leaf out of Tolliver this week?',
+        'Two of them sitting off the lane at Soundings. Mind yourself.',
+      ]) {
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('.chat__input', { timeout: 20_000 });
+        await page.keyboard.type(line, { delay: 8 });
+        await page.keyboard.press('Enter');
+        await page.waitForSelector('.chat__input', { state: 'detached', timeout: 20_000 });
+      }
+      // Both of this captain's lines are in the log, and the composer is shut.
+      // A line stays up for a little over twenty seconds at rest, so the
+      // picture is taken as soon as the second is there.
+      await page.waitForFunction(
+        `[...document.querySelectorAll('.chat__line')].some((line) => (line.textContent ?? '').includes('Mind yourself'))`,
+        undefined,
+        { timeout: 20_000 },
+      );
     },
   },
   {

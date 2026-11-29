@@ -29,6 +29,24 @@ export function findChromium(): string | undefined {
  * deterministic across machines so a capture diff reflects a real change rather
  * than a different driver.
  */
+/**
+ * A phone held sideways, as a browser context.
+ *
+ * The viewport is what a current iPhone gives a page in its browser with the
+ * address bar showing, at that screen's own density. The touch screen is
+ * what the client goes by: where a device's main pointer is a finger it
+ * draws its helm on the glass, so nothing here has to ask it to.
+ *
+ * This is Chromium behaving as a phone. It is not Safari, and what only
+ * Safari does differently is not found by anything that uses this.
+ */
+export const PHONE = {
+  viewport: { width: 734, height: 343 },
+  deviceScaleFactor: 3,
+  hasTouch: true,
+  isMobile: true,
+} as const;
+
 export const LAUNCH_ARGS = [
   '--no-sandbox',
   '--disable-dev-shm-usage',
