@@ -133,8 +133,9 @@ jobs:
       # other move. The default 640x360 viewport is already the small one —
       # this comment used to claim a flag it did not pass.
       #
-      # A runner gives two Chromium instances, a server and a dev preview two
-      # shared cores and no GPU, and measures a 600ms round trip across a
+      # A runner gives two Chromium instances, a server and a dev preview
+      # four processors and no graphics card (it says so itself: `pnpm
+      # play:solo` prints both), and has measured a 600ms round trip across a
       # 300ms link. The check reports NOT JUDGED rather than failing when the
       # machine adds more delay than the link it was asked to test; the step
       # still fails on everything that is not frame-rate-bound. Prediction

@@ -1820,4 +1820,43 @@ press on. Run against a landing made to take two presses, three times, it
 reported two each time with the whole sequence. What this does not settle
 is in `PROGRESS.md`, under the single-player build's known issues.
 
+**2026-11-29. A tool says what machine it measured on.**
+The docs said in four places that GitHub's runner has two cores and draws
+in software, and used the count to explain a slow reading. The count was my
+assumption on 2026-11-20. It was never read off a runner, and it was copied
+from the cycle 3 record into the CI workflow's comment, `HUMAN_TODO.md` and
+the single-player report. `machineSeen` (`tools/harness/src/machine.ts`)
+asks a page for the processors the browser reports and for the graphics
+driver's own name for what draws WebGL. `pnpm play:solo` ends its step-rate
+line with them, and `pnpm perf`, which had its own copy of the driver read,
+uses the same one and reports the processors too. Asked on CI run 72, the
+runner said four processors, drawing in software: the same as the machine
+this was written on. The four places are corrected, the oldest with a dated
+note and not a rewrite, because it is a record.
+
+**2026-11-29. A server's step rate is timed by the server.**
+With the machine in the line, the slow reading still wanted explaining: 25
+steps a second on two of GitHub's runs in four, from a room whose steps take
+a tenth of a millisecond. Reading how Colyseus's fixed timestep is built
+(`Room.setFixedTimestep` in the installed package) says what a real
+shortfall has to be. It keeps an accumulator, runs up to five steps a
+callback to make up lateness, and zeroes the accumulator when it runs five;
+so steps are lost only when the room's thread goes unserved for more than a
+sixth of a second at a stretch. Loading this machine with eight busy
+processes on four processors did not do that.
+The measure itself did not survive being looked at. The session took the
+server's count of steps and divided by time on the page's clock, read when
+each answer was heard. A page drawing in software hears late, and unevenly.
+Put side by side here, a room at 30.0 by its own clock read 28.9 by the
+page's with the page slowed, and one at 30.4 read 31.4 on the loaded
+machine. So the server's metrics now carry its own clock (`atMs`) with the
+count, and the longest the room went between two steps (`longestGapMs`),
+which is the figure that would show a real stall and which a rate hides.
+The session goes by those, and prints what the page's clock makes of the
+same readings when the two disagree, since every figure written down before
+this was measured the old way. `TickMetrics` takes the time as an optional
+argument so its tests can say when. Adding to a diagnostic endpoint was
+preferred to a better guess in the tool: the tool cannot know when the
+server counted.
+
 No dependency was added.

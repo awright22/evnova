@@ -1663,7 +1663,7 @@ Headless Chromium with software rendering, on this machine.
 
 | | Single-player build | A server on localhost |
 |---|---|---|
-| Server step rate (30 asked) | 30.1 a second here; on GitHub's two-core runner, 25.2 on run 67 and 30.0 on run 70 | 30.0 a second |
+| Server step rate (30 asked) | 30.1 a second here. On GitHub's runners, timed by the page as this then was: 25.2 on run 67, 30.0 on runs 70 and 71, 25.1 on run 72. Timed by the server's own clock: 30.0 on run 73, the one reading so far | 30.0 a second |
 | Server step, mean / p99 | 0.125 ms / 0.6 ms | 0.195 ms / 0.52 ms |
 | Link time shown on the glass | 161 ms | 235 ms |
 | Client frame rate | 22 a second | 22 a second |
@@ -1728,12 +1728,34 @@ single-player build and looked at.
   Every check ran in headless Chromium. The APIs used (module workers,
   WebAssembly, IndexedDB, Web Locks) are in all three current browsers, but
   that is their documentation and not a run.
-- **The server shares the machine with the client, and can fall behind on a
-  small one.** Here it held its 30 steps a second. On GitHub's runner, which
-  has two cores and draws in software, it held 25.2 on run 67 and 30.0 on
-  run 70: two readings, which do not say which is usual there. A real server
-  has a machine of its own. A tester on an ordinary desktop should not see
-  this, and it has not been measured on one or on a phone.
+- **Whether the server in the worker keeps its rate on a slow machine is
+  not settled, and what this report said about it was wrong twice.** It
+  shares the machine with the client. Here it holds its 30 steps a second,
+  with the page six times slower and with eight busy processes competing for
+  four processors as well, and the longest it goes between two steps is
+  66 ms, which is two steps' length.
+  On GitHub's runners the session read 25.2 on run 67 and 25.1 on run 72,
+  and 30.0 on runs 70 and 71. This report put the low reading down to the
+  runner having two cores. Nobody had read that off a runner: asked, on run
+  72, it said four processors, drawing in software, which is what this
+  machine says of itself. And the readings were timed in the page, by when
+  each answer was heard, so a busy page's delay was counted as the server's.
+  Put side by side here, the same two readings came to 28.9 a second by the
+  page's clock for a room at 30.0 by its own. The session goes by the
+  server's clock now and prints the page's beside it when they differ.
+  On run 73, the first timed that way, it read 30.0 with a longest gap of
+  66 ms, and the page's clock agreed to within half a step. That runner was
+  not one of the slow ones: its session took 111 seconds, where run 72's,
+  which read 25.1, took 151. So it does not say whether the two low readings
+  were the server's or the page's. The next slow runner will, because the
+  session prints both clocks when they disagree.
+  What a real shortfall would be: the fixed timestep makes up steps that are
+  late, five to a callback, and drops what is over, so a room loses steps
+  only when its thread goes unserved for more than a sixth of a second at a
+  stretch. The session prints the longest gap between two steps for that
+  reason. On a phone it would be felt as a hitch, and it has not been
+  measured on one; `docs/HUMAN_TODO.md` 3c says what to look for. A real
+  server has a machine of its own.
 - **The world stops when the tab closes.** A real server's economy keeps
   moving overnight; this one resumes where it was. Prices drift only while it
   is open.
@@ -1950,8 +1972,9 @@ rules for the helm and for a small glass.
 ### What the checks found
 
 Each of these was found by a tool, a picture or a second reader, and not by
-my reading my own code. Eight are about the tools. The last row was found
-after the work was pushed, from CI's log.
+my reading my own code. Nine are about the tools and one is about these
+docs. The last three rows were found after the work was pushed, from CI's
+logs.
 
 | Found | By | What was done |
 |---|---|---|
@@ -1979,6 +2002,8 @@ after the work was pushed, from CI's log.
 | On a 900-pixel desktop window a berth's Chart, Settings and Launch were off the bottom of the screen | The final desktop sweep's picture of a berth; then the commit before this work, built and measured: the buttons at 914 to 942 | The list scrolls in its own panel and the buttons stay: 848 to 876 at that size, 716 to 744 at 768 |
 | On a phone the tail of a chat line showed under a short notice, and the berth showed as slivers of words round a counter | The same sweep, at phone size | What stands in a notice's strip waits while it is up; the ground behind a counter is solid on a small glass |
 | "L pressed 2 times" on CI run 71, with the fix for the refused landing in | That run's log; then a run here made to need two presses, which reported three | The session's count, not the game. It looked for the berth's screen and then, as a separate read, at the travel panel. A hull that came alongside between the two had no panel, and L was pressed at the berth and counted. It goes by one look at the page now, and waits for the game to answer a press before it considers another. One press brought her alongside ten times in ten here, five with every processor loaded |
+| The docs gave GitHub's runner two cores | Run 70's log, where the check that had read 25.2 steps a second read 30.0; then the runner, asked | The docs, not the game. The count was assumed on 2026-11-20 and had been copied into four places. A session prints what the page says its machine is beside anything it measures there, and on run 72 the runner said four processors, drawing in software |
+| The server in the worker read 25 steps a second on two of GitHub's runs in four | Runs 67 and 72; then both clocks side by side here | The measure, at least in part. It divided the server's count of steps by time on the page's clock, read when each answer was heard, so a busy page's delay came out as the server's: 28.9 for a room at 30.0. The server's metrics carry its own clock now, and the longest it went between two steps. By them run 73 read 30.0 with a longest gap of 66 ms, on a runner that was not one of the slow ones; which the two low readings were waits for a slow one |
 
 The phone voyage has four new checks for these and one changed, which is
 how it went from 26 to 30. Three of the five (the thumb in the corner,
@@ -2010,6 +2035,23 @@ failures. The browser is headless Chromium throughout.
 | `pnpm build`, `pnpm build:solo` | both build. The client's script is 1,340.80 kB (409.79 kB gzipped), 12.90 kB more than before this work (4.38 kB gzipped), and its stylesheet 116.67 kB (18.11 kB gzipped). The single-player site is 3.8 MB in 49 files without source maps; five of the files are the manifest and the icons |
 | By hand, in the same browser | The sky, a mark, a landing and a berth at 667 by 320. The title, the Register, the recovery phrase, the turn notice and Settings held upright at 393 by 760, and Settings at 360 by 740. A berth at 1440 by 900, 1366 by 768 and 1920 by 1080, on this tree and on the commit before the work. The sky before and after its graphics context was taken away and given back |
 | CI on GitHub | run 70, on `c8809b0`, the last commit of this work: green on all six jobs. Its single-player job ran `pnpm play:solo` (41 of 41, L pressed once, the server in the worker at 30.0 steps a second) and then `pnpm play:phone`, for the first time on GitHub's runner: 30 of 30, Berth pressed once at both berths, no key pressed, in 2 minutes 28 seconds. This is the same Chromium on another machine; it is not a phone either |
+
+After that table was written the tools changed three times more, each from
+reading CI's logs: a session prints what machine it measured on, the
+scripted landing goes by one look at the page, and the server's step rate
+is timed by the server's own clock, for which its metrics gained two
+figures (the last three rows of what the checks found). Nothing a player
+sees changed. These were run on the changed code, one at a time:
+
+| Check | Result |
+|---|---|
+| `pnpm check` | typecheck and lint clean; 1,079 tests in 65 files: the 1,067 there were, and six new ones for the metrics on each of the two database drivers |
+| `pnpm play:solo` | 41 of 41, and again six times slower, and again with eight busy processes on four processors; L pressed once in all three. The server stepped at 30.1, 30.0 and 30.4 a second by its own clock, with a longest gap of 66 ms each time, on four processors drawing in software |
+| `pnpm play:new` | 14 of 14, and again six times slower; L pressed once in both |
+| `pnpm play:phone` | 30 of 30, and again six times slower; Berth pressed once at both berths in both |
+| The landing routine against a landing made to need two presses | three runs: each reported two presses, and what the glass read between them |
+| `pnpm perf` | run after the first two changes and not after the third. Its report names the processors beside the renderer: 7.2 frames a second at 1920 by 1080 with eight hulls in the sky, in software on four processors |
+| CI on GitHub | Runs 71, 72 and 73, each green on all six jobs. Run 71, on the docs commit after `c8809b0`, was on a runner that took twice as long over the session: `play:solo` 41 of 41, reporting the two presses of L that the landing row is about, and `play:phone` 30 of 30 in 3 minutes 53 seconds. Run 72, with the machine line and the one-look landing, was on a runner as slow: 41 of 41 with L pressed once, 30 of 30, and the runner said four processors, drawing in software. Run 73, with the server's clock: 41 of 41 with L pressed once, 30.0 steps a second by that clock, 30 of 30. Berth was pressed once at both berths in all three |
 
 Pictures looked at from the two final sweeps, against `docs/ART_DIRECTION.md`.
 At phone size: the sky at rest and under burn, a mark, a fight, a seizure's

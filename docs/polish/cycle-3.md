@@ -83,7 +83,10 @@ diverging, at round trips of 604ms and 463ms across a 300ms link. The same
 commit here measures 348ms and 354ms and reconciles to an EMA of zero. A
 runner gives two Chromium instances, a server and a dev preview two shared
 cores and no GPU, so most of that round trip was the machine, and the
-correction the reconciler read was about the renderer.
+correction the reconciler read was about the renderer. [Added 2026-11-29:
+"two shared cores" was assumed. A runner asked on that date said four
+processors, and software drawing. The conclusion does not depend on the
+count.]
 
 The check now measures the frame rate it got and the delay the machine added
 on top of the link it injected, and where that overhead exceeds the one-way

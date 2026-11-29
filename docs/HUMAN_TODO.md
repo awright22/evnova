@@ -103,8 +103,10 @@ pnpm --filter @marque/shots exec playwright install chromium
 **Status: not blocking, but it is the one quality-bar item I cannot verify.**
 
 This container has no GPU. Chromium falls back to SwiftShader, which rasterises
-in software, so `pnpm perf` reports about 4 fps at 1080p and that number says
-nothing about the spec's budget of 60 fps on integrated graphics.
+in software, so `pnpm perf` reports a few frames a second at 1080p (7.2 on
+2026-11-29, on four processors with eight hulls in the sky; about 4 when
+this was first written) and that number says nothing about the spec's
+budget of 60 fps on integrated graphics.
 
 Everything else in section 3's budget is measured and passes, most with an
 order of magnitude in hand (figures from 2026-11-20, in the M9 report):
@@ -141,9 +143,12 @@ meets the budget.
 
 The same applies to `pnpm verify`, which flies two browser clients. It passes
 here at its default 640x360 viewport — 17 fps, a 350ms round trip across a
-300ms link, and a correction EMA of zero — but a GitHub runner, with two
-shared cores for two Chromium instances plus a server and a preview,
-measures 463ms and 604ms and reads as diverging. The check now says NOT
+300ms link, and a correction EMA of zero — but a GitHub runner, which has
+no graphics card either and gives two Chromium instances, a server and a
+preview four processors between them, measured 463ms and 604ms and read as
+diverging. (Four processors and software drawing are what a runner said of
+itself on 2026-11-29, when `pnpm play:solo` first asked one. This said "two
+shared cores" until then, which was assumed.) The check now says NOT
 JUDGED and exits clean when the machine adds more delay than the link it was
 asked to test, rather than blaming the netcode for the renderer. On a machine
 with a GPU it will judge it properly:
@@ -272,6 +277,7 @@ change:
 | No sound until a button is tapped in the sky, or none after the phone has been locked | Safari starts audio only inside certain presses and parks it when the phone is locked. The page starts it on the title and again on any press that finds it stopped; whether Safari accepts those presses is the part I could not run | Tell me when it went quiet and what you pressed |
 | Planets, rocks or the cloud behind them blank after switching to another app and back | A phone can take a page's graphics away while it is in the background. Tried here by taking them away on purpose: the sky did come back blank, and it is now built again when the graphics are given back. Whether an iPhone gives them back in the way that triggers this is the part I could not run | Reload the page, and tell me |
 | A thumb sliding in from the left edge going back a page | Safari's own gesture, which a page cannot turn off, and the stick is on that side | Open it from the home screen, where there is no such gesture; or start the thumb a finger's width in |
+| Flight that hitches every second or two, or a moment of slow motion just after arriving through a lane | In this build the whole server runs in the phone's browser beside the game. Whether it keeps its 30 steps a second there has not been measured: it does here, and the readings from GitHub's runners are not to be trusted either way (`docs/PROGRESS.md`, the single-player build's known issues) | Tell me the phone, and what LINK read in the top right corner while it happened. That figure is the round trip to the server in the same page, so it climbs when the server is held up |
 
 **Add to Home Screen is a separate world.** An iPhone gives a page opened
 from the home screen its own storage. A captain made in Safari is not there,
