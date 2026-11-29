@@ -15,6 +15,7 @@ import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { CHARTERS, content, placeAll } from '@marque/shared';
 
 import type { ChartPort, ChartSystem } from '../map/galaxy.ts';
+import { useScroller } from '../shell/scroller.ts';
 import { PortVista } from './PortVista.tsx';
 import './port.css';
 
@@ -128,6 +129,9 @@ export function PortHub({
 }: PortHubProps): React.JSX.Element {
   const launchRef = useRef<HTMLButtonElement | null>(null);
   const [focusMoved, setFocusMoved] = useState(false);
+  // The list is what scrolls when the window is too short for the terminal,
+  // and it says when there is more of it below.
+  const services = useScroller();
 
   // Land with the focus on the way out: the commonest thing a captain does at
   // a berth is leave it.
@@ -203,7 +207,7 @@ export function PortHub({
           <p>{state.port.description}</p>
         </section>
 
-        <section className="port__services panel">
+        <section className="port__services panel" ref={services.ref} data-more={services.more}>
           <header className="panel-header">
             <h2>This berth</h2>
             {state.notice !== undefined && <span className="port__notice">{state.notice}</span>}

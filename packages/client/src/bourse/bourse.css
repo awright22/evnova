@@ -1283,3 +1283,70 @@
 .is-flat {
   color: var(--text-muted) !important;
 }
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * Six panels on one grid need a glass twice this size each way. Here they
+ * are one column, each as tall as what is in it, and the floor scrolls: the
+ * listings, the company chosen from them, its ticket, then the captain's
+ * book, the Gazette and the Register. The head stays at the top of the glass
+ * through all of it, because the purse and the way out are on it.
+ */
+:root[data-glass='small'] .bourse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .bourse > :where(.panel) {
+  flex: none;
+  grid-template-rows: auto auto;
+  overflow: visible;
+}
+
+:root[data-glass='small'] .bourse__head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex-wrap: wrap;
+  gap: var(--space-0-5) var(--space-2);
+  padding: var(--space-0-5) var(--space-1-5);
+  /* A plate with nothing showing through it: the floor passes underneath. */
+  clip-path: none;
+}
+
+:root[data-glass='small'] .bourse__title h1 {
+  font-size: var(--size-h2);
+  line-height: var(--leading-h2);
+}
+
+:root[data-glass='small'] .bourse__purse {
+  gap: var(--space-2);
+}
+
+:root[data-glass='small'] .bourse__purse dd {
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+}
+
+/* The two that are a reading of the book, which is a panel of its own further down. */
+:root[data-glass='small'] .bourse__purse div:nth-child(n + 3) {
+  display: none;
+}
+
+/* A list as long as it is. The floor is what scrolls, and one scroll is enough. */
+:root[data-glass='small'] .bourse__scroll {
+  overflow-y: visible;
+}
+
+/* Except the two that have no end: they keep to a window of their own. */
+:root[data-glass='small'] .bourse__gazette .bourse__scroll,
+:root[data-glass='small'] .bourse__register .bourse__scroll {
+  max-height: 70vh;
+  overflow-y: auto;
+}

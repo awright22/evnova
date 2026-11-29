@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { helmIsOnScreen } from '../shell/settings.ts';
 import { REGION_NAMES, SECURITY_NAMES, type Chart, type ChartSystem } from './galaxy.ts';
 import './map.css';
 
@@ -172,7 +173,10 @@ export function GalaxyMap({
         <header className="panel-header">
           <h2>The Reach</h2>
           <span className="micro">
-            Arrows to choose &middot; Enter to spool &middot; J to plot &middot; Esc to close
+            {/* The keys, for a captain who has them; otherwise what a finger does. */}
+            {helmIsOnScreen()
+              ? 'Press a system to read it'
+              : 'Arrows to choose \u00b7 Enter to spool \u00b7 J to plot \u00b7 Esc to close'}
           </span>
         </header>
 
@@ -230,6 +234,14 @@ export function GalaxyMap({
                     onClick={() => canReach && setSelected(system.id)}
                     onDoubleClick={() => canReach && onJump(system.id)}
                   >
+                    {/*
+                      What is pressed. The dot is five units across on a
+                      chart that a phone draws at half size, and a finger is
+                      not a pointer: this is the dot's reach and not its look.
+                    */}
+                    {canReach && (
+                      <circle cx={system.mapX} cy={system.mapY} r={26} className="chart__reach" />
+                    )}
                     {isSelected && <circle cx={system.mapX} cy={system.mapY} r={16} className="chart__halo" />}
                     <circle cx={system.mapX} cy={system.mapY} r={isHere ? 8 : 5.5} className="chart__dot" />
                     {isHere && (

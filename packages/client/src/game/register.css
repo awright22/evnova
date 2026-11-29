@@ -16,12 +16,19 @@
  * `height: 100%`, so the box is the viewport's without depending on the
  * chain of heights above it. Nobody had seen any of this because this screen
  * had not been captured since M9.
+ *
+ * Stated twice, here and on the other full-page screens. `100vh` on a phone
+ * is the height of the page with the browser's address bar put away, which
+ * is some fifty pixels more than is showing while it is not; `100dvh` is the
+ * height that is showing, for a browser that knows the unit, and the first
+ * line is for one that does not.
  */
 .register {
   display: grid;
   place-items: center;
   align-content: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: var(--space-3);
   background:
     radial-gradient(

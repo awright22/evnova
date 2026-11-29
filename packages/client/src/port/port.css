@@ -71,7 +71,15 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  /*
+   * The third row is the list, and it is the one that gives: no taller than
+   * what is left, and scrolling inside its own panel when that is not
+   * enough. At `1fr` it was at least as tall as the list, so on a window
+   * 900 pixels high, where the terminal comes to 942, the row under it was
+   * pushed off the bottom of the screen. That row is the three buttons that
+   * leave the berth, and nothing scrolled.
+   */
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: var(--space-1-5);
   width: min(560px, 100%);
   padding: var(--space-3);
@@ -130,6 +138,10 @@
 
 .port__services {
   align-self: start;
+  /* As tall as what is in it, up to the row it stands in; then it scrolls. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
 }
 
@@ -261,4 +273,86 @@
 .port__charter-reading .data {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * On a larger glass the list scrolls inside its panel and the rest of the
+ * terminal stands still. A phone has no room for that: the head and the
+ * description alone are most of its height. So here the whole terminal
+ * scrolls as one column, and what must never be scrolled away from, the
+ * three buttons that leave the berth, comes out of the column and stands in
+ * a gutter down the right-hand side, under the ticket.
+ */
+:root[data-glass='small'] .port__terminal {
+  grid-template-rows: auto;
+  gap: var(--space-1);
+  width: min(560px, calc(100% - 196px));
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .port__services {
+  max-height: none;
+  overflow-y: visible;
+}
+
+:root[data-glass='small'] .port__name {
+  font-size: var(--size-h1);
+  line-height: var(--leading-h1);
+}
+
+:root[data-glass='small'] .port__head,
+:root[data-glass='small'] .port__description {
+  padding: var(--space-1) var(--space-1-5);
+}
+
+:root[data-glass='small'] .port__service {
+  padding: var(--space-1) var(--space-1-5);
+}
+
+/*
+ * No layer of their own: every counter is drawn after the berth and over it,
+ * and these have to be under a counter with the rest of the berth.
+ */
+:root[data-glass='small'] .port__actions {
+  position: fixed;
+  right: var(--space-1);
+  bottom: var(--touch-edge);
+  flex-direction: column;
+  width: 180px;
+}
+
+:root[data-glass='small'] .port__actions .button {
+  min-height: 40px;
+}
+
+/* A key is named beside a button for a captain who has keys. */
+:root[data-touch='on'] .port__actions .micro {
+  display: none;
+}
+
+/*
+ * Held upright there is no room for a gutter. The terminal takes the whole
+ * width and the three buttons lie along its foot, over whatever is under them.
+ */
+@media (orientation: portrait) {
+  :root[data-glass='small'] .port__terminal {
+    width: 100%;
+    /* Room to scroll the last row out from under the buttons. */
+    padding-bottom: calc(var(--touch-edge) + 56px);
+  }
+
+  :root[data-glass='small'] .port__actions {
+    left: var(--space-1);
+    flex-direction: row;
+    width: auto;
+  }
+
+  :root[data-glass='small'] .port__actions .button {
+    flex: 1;
+  }
 }

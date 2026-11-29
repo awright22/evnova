@@ -371,3 +371,72 @@
     transition: none;
   }
 }
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * Two columns where there were three. What is posted and what is in hand
+ * are both lists, and stand one over the other on the left; the commission
+ * being read keeps the right-hand side to itself, because it is a document
+ * and a document squeezed into a third of this glass was a seal and half a
+ * sentence.
+ */
+:root[data-glass='small'] .board {
+  /* The whole ground, not a veil: at a margin this thin what is behind shows as slivers of words. */
+  background: var(--void);
+  padding: var(--space-1);
+}
+
+:root[data-glass='small'] .board__panel {
+  gap: var(--space-1);
+  height: 100%;
+  padding: var(--space-1-5);
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .board__columns {
+  grid-template-columns: minmax(190px, 36%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-1-5);
+}
+
+:root[data-glass='small'] .board__posted {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+:root[data-glass='small'] .board__held {
+  grid-column: 1;
+  grid-row: 2;
+  max-height: 38vh;
+}
+
+:root[data-glass='small'] .board__reading {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding: 0 0 0 var(--space-1-5);
+  border-right: none;
+}
+
+/* Held upright: one column, read down, and the whole of it scrolls. */
+@media (orientation: portrait) {
+  :root[data-glass='small'] .board__panel {
+    overflow-y: auto;
+  }
+
+  :root[data-glass='small'] .board__columns {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+  }
+
+  :root[data-glass='small'] .board__held {
+    max-height: none;
+  }
+
+  :root[data-glass='small'] .board__reading {
+    padding: 0;
+    border-left: none;
+    overflow: visible;
+  }
+}

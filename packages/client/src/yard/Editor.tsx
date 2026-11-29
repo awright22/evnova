@@ -350,6 +350,16 @@ export function Editor({
 
   return (
     <main className="yard" onKeyDown={onKeyDown} tabIndex={-1}>
+      {/*
+        The way out, for a glass too small to show the whole editor at once.
+        There the columns slide under the glass and the Close among the
+        tools slides with them; this one stays in the corner. Its own
+        element, outside every panel, because a panel's cut corners are a
+        clip and a clip takes anything pinned inside it as well.
+      */}
+      <button type="button" className="button yard__leave" onClick={onClose}>
+        Back to the berth
+      </button>
       <section className="yard__fittings panel">
         <header className="panel-header">
           <h2>Fittings</h2>
@@ -488,7 +498,7 @@ export function Editor({
               Draughts
               {designs.length > 0 && <span className="micro"> {designs.length}</span>}
             </button>
-            <button type="button" className="button" onClick={onClose}>
+            <button type="button" className="button yard__close" onClick={onClose}>
               Close
             </button>
           </div>

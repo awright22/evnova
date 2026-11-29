@@ -437,3 +437,17 @@
     }
   }
 }
+
+/* --- A small glass ---------------------------------------------------------- */
+
+:root[data-glass='small'] .convoy {
+  padding: var(--space-1);
+  /* The whole ground, not a veil: at a margin this thin what is behind shows as slivers of words. */
+  background: var(--void);
+}
+
+:root[data-glass='small'] .convoy__panel {
+  gap: var(--space-1);
+  padding: var(--space-1-5);
+  --chamfer-lg: 6px;
+}

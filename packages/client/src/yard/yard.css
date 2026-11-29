@@ -576,3 +576,45 @@
   cursor: default;
   opacity: 0.6;
 }
+
+/* The way out that stays put on a small glass. On any other it is not drawn. */
+.yard__leave {
+  display: none;
+}
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * The editor was drawn for a glass twice this wide and has not been redrawn
+ * for this one: three columns that need eleven hundred pixels do not fit on
+ * seven hundred. So they stand side by side at the widths they were made
+ * for, and the glass is a window that slides along them. Nothing is laid
+ * over anything else, every part of it can be reached, and the way back to
+ * the berth stays in the corner wherever the window has been slid to.
+ */
+:root[data-glass='small'] .yard {
+  grid-template-columns: 240px 520px 300px;
+  gap: var(--space-1);
+  /* Room along the top for the way out, which stands clear of the columns. */
+  padding: calc(var(--space-1) + 44px) var(--space-1) var(--space-1);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: x proximity;
+}
+
+:root[data-glass='small'] .yard > section {
+  scroll-snap-align: start;
+}
+
+:root[data-glass='small'] .yard__leave {
+  position: fixed;
+  top: var(--space-1);
+  right: var(--space-1);
+  z-index: 6;
+  display: inline-flex;
+}
+
+/* One way out is drawn at a time: this is the other, among the tools. */
+:root[data-glass='small'] .yard__close {
+  display: none;
+}

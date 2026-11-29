@@ -30,6 +30,14 @@
   grid-template-rows: auto 1fr auto;
   width: min(1100px, 100%);
   height: min(720px, 100%);
+  /*
+   * Allowed to be shorter than what is in it. Left to itself a panel is at
+   * least as tall as its content, and the row it stands in grows to that:
+   * on a glass shorter than the reading beside the chart, the whole panel
+   * grew past the foot of the glass and took its three buttons with it. The
+   * reading scrolls; the panel is the height it is given.
+   */
+  min-height: 0;
 }
 
 .chart__body {
@@ -256,4 +264,60 @@
 
 .chart__pip--marque {
   background: var(--nebula-marque);
+}
+
+/* What a system is pressed by: larger than its dot, and not drawn. */
+.chart__reach {
+  fill: transparent;
+  stroke: none;
+}
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * The whole of the glass, with the chart and the reading side by side and
+ * the reading scrolling under its own heading. The three buttons along the
+ * foot are the only way to plot or spool without a key, so they are never
+ * what gets cut off.
+ */
+:root[data-glass='small'] .chart {
+  padding: var(--space-1);
+  /* The whole ground, not a veil: at a margin this thin what is behind shows as slivers of words. */
+  background: var(--void);
+}
+
+:root[data-glass='small'] .chart__panel {
+  height: 100%;
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .chart__panel .panel-header,
+:root[data-glass='small'] .chart__footer {
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1-5);
+}
+
+:root[data-glass='small'] .chart__body {
+  grid-template-columns: 1fr minmax(180px, 34%);
+}
+
+:root[data-glass='small'] .chart__detail {
+  padding: var(--space-1) var(--space-1-5);
+}
+
+/* Held upright: the chart over the reading, each with half the glass. */
+@media (orientation: portrait) {
+  :root[data-glass='small'] .chart__body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  :root[data-glass='small'] .chart__detail {
+    border-top: var(--border-width) solid var(--rule);
+    border-left: none;
+  }
+
+  :root[data-glass='small'] .chart__footer {
+    flex-wrap: wrap;
+  }
 }

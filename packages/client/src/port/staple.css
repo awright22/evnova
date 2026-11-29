@@ -203,3 +203,39 @@
   max-width: 54ch;
   color: var(--text-muted);
 }
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/*
+ * The ledger is the same ledger and scrolls under a finger. What does not
+ * scroll is the way back to the berth: on a list fourteen goods long it
+ * would otherwise be at the far end of it.
+ */
+:root[data-glass='small'] .staple {
+  padding: var(--space-1);
+  /* The whole ground, not a veil: at a margin this thin what is behind shows as slivers of words. */
+  background: var(--void);
+}
+
+:root[data-glass='small'] .staple__panel {
+  gap: var(--space-1);
+  padding: var(--space-1-5);
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .staple__footer {
+  position: sticky;
+  bottom: calc(-1 * var(--space-1-5));
+  margin: 0 calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1-5));
+  padding: var(--space-1) var(--space-1-5);
+  background: var(--raised);
+}
+
+/* The standing advice is read once. The button beside it is needed every time. */
+:root[data-glass='small'] .staple__footer .micro {
+  display: none;
+}
+
+:root[data-glass='small'] .staple__footer .button {
+  margin-left: auto;
+}

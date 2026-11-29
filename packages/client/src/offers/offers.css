@@ -640,3 +640,19 @@
   font-size: var(--size-body-sm);
   white-space: nowrap;
 }
+
+/* --- A small glass ---------------------------------------------------------- */
+
+/* The same counter, with less round it, and it scrolls as one page. */
+:root[data-glass='small'] .offers {
+  padding: var(--space-1);
+  /* The whole ground, not a veil: at a margin this thin what is behind shows as slivers of words. */
+  background: var(--void);
+}
+
+:root[data-glass='small'] .offers__panel {
+  gap: var(--space-1);
+  padding: var(--space-1-5);
+  overflow-y: auto;
+  --chamfer-lg: 6px;
+}

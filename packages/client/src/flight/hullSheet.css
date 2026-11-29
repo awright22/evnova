@@ -6,6 +6,7 @@
 
 .hull-sheet {
   min-height: 100vh;
+  min-height: 100dvh;
   padding: var(--space-3) var(--space-3) var(--space-6);
   background: var(--void);
   color: var(--text-primary);
