@@ -107,6 +107,37 @@ describe('the store on SQLite in WebAssembly', () => {
     expect(read(store, 'inner')).toBeUndefined();
   });
 
+  it('says when a transaction has been committed: once, for the outermost, and never for one undone', () => {
+    let commits = 0;
+    let depthSeenByListener: string | undefined;
+    const store = openSqliteStore(new SQL.Database(), {
+      onCommit: () => {
+        commits += 1;
+        // The listener may copy the database, which a store in the middle of
+        // a transaction refuses. So it must be called from outside one.
+        depthSeenByListener = store.bytes().length > 0 ? 'outside' : 'empty';
+      },
+    });
+    // Opening migrates, which is itself a transaction, and is not announced:
+    // nobody has the store yet.
+    expect(commits).toBe(0);
+
+    store.transaction(() => {
+      note(store, 'outer', '1');
+      store.transaction(() => note(store, 'inner', '2'));
+    });
+    expect(commits).toBe(1);
+    expect(depthSeenByListener).toBe('outside');
+
+    expect(() =>
+      store.transaction(() => {
+        note(store, 'undone', '3');
+        throw new Error('refused');
+      }),
+    ).toThrow('refused');
+    expect(commits).toBe(1);
+  });
+
   it('refuses a transaction that hands back a promise', () => {
     const store = fresh();
     expect(() =>

@@ -51,7 +51,7 @@ async function play(browser: Playwright.Browser, baseUrl: string): Promise<void>
   const page = await context.newPage();
   const problems = watchForProblems(page);
 
-  await firstVoyage(page, baseUrl, book, CALLSIGN, storageKeys(false));
+  await firstVoyage(page, baseUrl, book, CALLSIGN, storageKeys('server'));
 
   if (problems.length > 0) {
     console.warn(`  page errors:\n    ${problems.slice(0, 5).join('\n    ')}`);

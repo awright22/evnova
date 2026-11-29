@@ -6,12 +6,12 @@
  * losing the device would not be the thing it protects against.
  */
 
-import { soloWorld } from '../solo.ts';
+import { captainStorage } from '../solo.ts';
 import { storageKeys, type StorageKeys } from '../storage.ts';
 
 /** Where this build keeps its captain. Asked each time, not held. */
 function keys(): StorageKeys {
-  return storageKeys(soloWorld() !== undefined);
+  return storageKeys(captainStorage());
 }
 
 export interface StoredAccount {

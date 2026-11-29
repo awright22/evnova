@@ -17,7 +17,7 @@
  * being told once more.
  */
 
-import { soloWorld } from '../solo.ts';
+import { captainStorage } from '../solo.ts';
 import { storageKeys } from '../storage.ts';
 
 /** The seven things the clerk wants to see, in the order they happen. */
@@ -102,7 +102,7 @@ export const FRESH_TICKET: Pilotage = { done: [], confirmed: false };
 
 /** Where this build keeps the ticket. Asked each time, not held. */
 function ticketKey(): string {
-  return storageKeys(soloWorld() !== undefined).pilotage;
+  return storageKeys(captainStorage()).pilotage;
 }
 
 export function loadPilotage(): Pilotage {
@@ -282,7 +282,7 @@ export const HINT_TEXT: Record<HintKey, HintText> = {
 
 /** Where this build keeps which notes have been read. Asked each time, not held. */
 function hintsKey(): string {
-  return storageKeys(soloWorld() !== undefined).hints;
+  return storageKeys(captainStorage()).hints;
 }
 
 /**

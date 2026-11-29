@@ -198,7 +198,7 @@ export async function openAs(
         // Storage disabled: the page lands on the Register and says so.
       }
     },
-    [callsign, token, storageKeys(false)] as [string, string, StorageKeys],
+    [callsign, token, storageKeys('server')] as [string, string, StorageKeys],
   );
 
   const params = new URLSearchParams({ callsign });

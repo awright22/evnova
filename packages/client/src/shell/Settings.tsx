@@ -113,6 +113,21 @@ export function Settings({
   // The single-player build keeps a world of its own in this browser, and
   // this is where it can be thrown away. Asked twice: it cannot be undone.
   const solo = soloWorld();
+  // Whether that world is being kept at all. Taken to be until it says not.
+  const [worldKept, setWorldKept] = useState(true);
+  useEffect(() => {
+    if (!solo) return undefined;
+    let watching = true;
+    solo.ready.then(
+      ({ keeping }) => {
+        if (watching) setWorldKept(keeping === 'kept');
+      },
+      () => undefined,
+    );
+    return () => {
+      watching = false;
+    };
+  }, [solo]);
   const [startingOver, setStartingOver] = useState<'idle' | 'asked' | 'working' | 'failed'>('idle');
   const startOver = useCallback(() => {
     if (!solo) return;
@@ -329,10 +344,11 @@ export function Settings({
           </header>
           <div className="shell__rows">
             <p className="shell__world">
-              The world runs in this browser and is kept in its storage, on this device only.
-              Clearing this site&apos;s data in the browser removes it.
+              {worldKept
+                ? 'The world runs in this browser and is kept in its storage, on this device only. Clearing this site\u2019s data in the browser removes it.'
+                : 'The world runs in this browser and is not being kept. It lasts until this page is closed, and reloading the page makes a new one.'}
             </p>
-            {startingOver === 'idle' || startingOver === 'failed' ? (
+            {!worldKept ? null : startingOver === 'idle' || startingOver === 'failed' ? (
               <div className="shell__world-act">
                 <button type="button" className="button" onClick={() => setStartingOver('asked')}>
                   Start a new world

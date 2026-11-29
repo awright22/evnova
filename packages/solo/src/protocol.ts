@@ -65,7 +65,23 @@ export interface SoloOptions {
   readonly startingMarks?: number;
   /** How much faster than the clock the economy runs. */
   readonly timeScale?: number;
+  /**
+   * False for a throwaway world: made new, kept nowhere, gone when the page
+   * closes. The world already kept in the browser is neither read nor
+   * written, so it is still there on the next ordinary visit.
+   */
+  readonly keep?: boolean;
 }
+
+/**
+ * Whether the world outlives the page, and if not, why not.
+ *
+ * `kept`: written to the browser's storage as it changes.
+ * `throwaway`: not kept, because that was asked for.
+ * `nowhere`: not kept, because the browser gives the page no storage to keep
+ * it in. Some do in private windows, and in frames they do not trust.
+ */
+export type Keeping = 'kept' | 'throwaway' | 'nowhere';
 
 /**
  * Why the world could not be started.
@@ -74,10 +90,14 @@ export interface SoloOptions {
  * servers saving over one another would each undo the other's progress, so
  * the second one does not start.
  *
+ * `unsupported`: the browser, or the frame the page is shown in, will not run
+ * a part the world needs: the worker itself, or WebAssembly for its database.
+ * Nothing the player does on the page changes that.
+ *
  * `broken`: anything else, with the error's text. The usual cause is a saved
  * world this build cannot read, which starting a new world gets past.
  */
-export type SoloFailure = 'open-elsewhere' | 'broken';
+export type SoloFailure = 'open-elsewhere' | 'unsupported' | 'broken';
 
 /** The world could not be started, and why. */
 export class SoloError extends Error {
@@ -102,7 +122,7 @@ export type ToWorker =
   | { readonly kind: 'erase'; readonly id: number };
 
 export type FromWorker =
-  | { readonly kind: 'ready'; readonly restored: boolean }
+  | { readonly kind: 'ready'; readonly restored: boolean; readonly keeping: Keeping }
   | { readonly kind: 'failed'; readonly reason: SoloFailure; readonly message: string }
   | { readonly kind: 'http'; readonly id: number; readonly response: LinkResponse }
   | { readonly kind: 'opened'; readonly socket: number }

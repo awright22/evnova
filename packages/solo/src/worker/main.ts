@@ -16,19 +16,33 @@
 // server's modules use while they load.
 import './globals.ts';
 
-import { SoloError, type FromWorker, type SoloOptions, type ToWorker } from '../protocol.ts';
+import {
+  SoloError,
+  type FromWorker,
+  type Keeping,
+  type SoloOptions,
+  type ToWorker,
+} from '../protocol.ts';
 import type { SqliteStore } from '../sqlite.ts';
 
-import { eraseSaved, loadSaved, writeSaved } from './saved.ts';
+import { NoStorage, eraseSaved, loadSaved, writeSaved } from './saved.ts';
 import { serve, type Backing } from './serve.ts';
 
 /**
- * How often the world is checked for something new to save.
+ * How soon after a transaction commits the world is written to storage.
  *
- * The same as the server's own interval for writing a flying hull's position
- * to its database, which is what bounds the loss if the page is closed
- * without warning: a few seconds of flight. Trades, builds and everything
- * else that moves money are written to the database as they happen.
+ * Every economic action is one transaction, so this is how long a purchase,
+ * a build or a trade can be lost for if the page is closed without warning.
+ * Short enough that reloading straight after doing something keeps it. Not
+ * zero, so that a burst of transactions in one turn is written once.
+ */
+const SAVE_SOON_MS = 150;
+
+/**
+ * How often the world is checked for anything else new to save.
+ *
+ * Catches what is written outside a transaction. It is the same as the
+ * server's own interval for writing a flying hull's position to its database.
  */
 const SAVE_CHECK_MS = 2_000;
 
@@ -38,6 +52,8 @@ const WORLD_LOCK = 'marque-solo-world';
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
 let store: SqliteStore | undefined;
+/** Whether this world is written to storage, and if not, why not. */
+let keeping: Keeping = 'kept';
 /** The store's write count when it was last saved. Nothing saved yet is -1. */
 let savedAt = -1;
 /** Set once the kept world has been thrown away, so that it is not written back. */
@@ -58,11 +74,15 @@ function holdTheWorld(): Promise<boolean> {
   if (!('locks' in navigator)) return Promise.resolve(true);
 
   return new Promise<boolean>((resolve) => {
-    void navigator.locks.request(WORLD_LOCK, { ifAvailable: true }, (lock) => {
-      resolve(lock !== null);
-      // Returning a promise that never settles is how a lock is kept.
-      return lock === null ? undefined : new Promise<never>(() => undefined);
-    });
+    navigator.locks
+      .request(WORLD_LOCK, { ifAvailable: true }, (lock) => {
+        resolve(lock !== null);
+        // Returning a promise that never settles is how a lock is kept.
+        return lock === null ? undefined : new Promise<never>(() => undefined);
+      })
+      // Refused outright, which a browser does where it also refuses storage.
+      // With nothing kept there is nothing for two tabs to fight over.
+      .catch(() => resolve(true));
   });
 }
 
@@ -87,7 +107,7 @@ async function save(): Promise<void> {
   // there may be more to write than the first one took. If the first one
   // failed, that is its caller's to report, and this one tries for itself.
   while (saving) await saving.catch(() => undefined);
-  if (!store || erased) return;
+  if (!store || erased || keeping !== 'kept') return;
 
   const mark = store.written();
   if (mark === savedAt) return;
@@ -105,9 +125,23 @@ async function save(): Promise<void> {
   await saving;
 }
 
+/** The pending save-soon timer, so that a burst of commits asks for one save. */
+let savingSoon: ReturnType<typeof setTimeout> | undefined;
+
+function saveSoon(): void {
+  if (savingSoon !== undefined || keeping !== 'kept') return;
+  savingSoon = setTimeout(() => {
+    savingSoon = undefined;
+    save().catch((error: unknown) => console.error('the world could not be saved:', error));
+  }, SAVE_SOON_MS);
+}
+
 const backing: Backing = {
   async boot(options) {
-    if (!(await holdTheWorld())) {
+    // A throwaway world reads and writes nothing, so it needs no lock and
+    // can run beside the kept one in another tab.
+    keeping = options.keep === false ? 'throwaway' : 'kept';
+    if (keeping === 'kept' && !(await holdTheWorld())) {
       throw new SoloError('open-elsewhere', 'this world is already open in another tab');
     }
 
@@ -121,16 +155,37 @@ const backing: Backing = {
       import('sql.js/dist/sql-wasm-browser.wasm?url'),
       import('../sqlite.ts'),
     ]);
-    const SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    // SQLite is WebAssembly, and a page can be forbidden to run any: by a
+    // browser's settings, or by the policy of a frame it is shown in. That is
+    // not a broken world, and starting a new one would not help, so it is
+    // reported as its own kind of failure.
+    const SQL = await initSqlJs({ locateFile: () => wasmUrl }).catch((error: unknown) => {
+      const why = error instanceof Error ? error.message : String(error);
+      throw new SoloError('unsupported', `this browser would not start the world's database: ${why}`);
+    });
 
-    const kept = await loadSaved();
+    let kept: Uint8Array | undefined;
+    if (keeping === 'kept') {
+      try {
+        kept = await loadSaved();
+      } catch (error) {
+        // No storage at all is not a reason to refuse to play. The world is
+        // made new and the page is told it will not outlive the visit.
+        // Anything else is a kept world that cannot be read, and is a failure.
+        if (!(error instanceof NoStorage)) throw error;
+        console.warn(error.message);
+        keeping = 'nowhere';
+      }
+    }
     const restored = kept !== undefined;
     // Opening applies any migrations the kept world has not seen, and refuses
     // a world from a newer build than this one.
-    store = openSqliteStore(new SQL.Database(kept));
-    // A restored world is saved again only once something is written to it.
-    // A new one is saved at the first check.
-    savedAt = restored ? store.written() : -1;
+    store = openSqliteStore(new SQL.Database(kept), { onCommit: saveSoon });
+    // A new world is saved at the first check. A restored one is saved again
+    // once something has been written to it since it was read, which includes
+    // a migration applied while opening it: the count starts at nought when
+    // the bytes are loaded.
+    savedAt = restored ? 0 : -1;
 
     const { SYSTEM_CLOCK, World, setWorld } = await import('@marque/server/src/world/World.ts');
     setWorld(new World(SYSTEM_CLOCK, store));
@@ -138,16 +193,21 @@ const backing: Backing = {
     const { startHost } = await import('../host.ts');
     const host = await startHost();
 
-    setInterval(() => {
-      save().catch((error: unknown) => console.error('the world could not be saved:', error));
-    }, SAVE_CHECK_MS);
+    if (keeping === 'kept') {
+      setInterval(() => {
+        save().catch((error: unknown) => console.error('the world could not be saved:', error));
+      }, SAVE_CHECK_MS);
+    }
 
-    return { host, restored };
+    return { host, restored, keeping };
   },
 
   save,
 
   async erase() {
+    // A world that was never kept has nothing in storage to remove, and the
+    // one that is kept there, if any, is not this one's to throw away.
+    if (keeping !== 'kept') return;
     erased = true;
     // Let a save that is already writing finish first, or it would put the
     // world back after this has removed it.

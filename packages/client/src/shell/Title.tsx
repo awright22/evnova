@@ -35,13 +35,23 @@ function soloLine(solo: SoloStatus): string {
     case 'starting':
       return 'Single-player build. Opening the world kept in this browser.';
     case 'up':
+      if (solo.keeping === 'throwaway') {
+        return 'Single-player build. A throwaway world, as asked: it runs in this browser and lasts until this page is closed.';
+      }
+      if (solo.keeping === 'nowhere') {
+        return 'Single-player build. This browser gives it nowhere to keep the world, so it lasts until this page is closed.';
+      }
       return solo.restored
         ? 'Single-player build. The world runs in this browser and is kept here.'
         : 'Single-player build. A new world has been made. It runs in this browser and is kept here.';
     case 'failed':
-      return solo.reason === 'open-elsewhere'
-        ? 'Single-player build. Its world is open in another tab, so it has not been opened here.'
-        : 'Single-player build. The world kept in this browser would not open.';
+      if (solo.reason === 'open-elsewhere') {
+        return 'Single-player build. Its world is open in another tab, so it has not been opened here.';
+      }
+      if (solo.reason === 'unsupported') {
+        return 'Single-player build. This browser will not run its world.';
+      }
+      return 'Single-player build. The world kept in this browser would not open.';
   }
 }
 

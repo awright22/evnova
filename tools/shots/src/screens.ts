@@ -2034,7 +2034,7 @@ export const SCREENS: readonly Screen[] = [
       await page.addInitScript((keys: StorageKeys) => {
         localStorage.setItem(keys.deviceToken, 'capture-device-token');
         localStorage.setItem(keys.callsign, 'Last Known');
-      }, storageKeys(false));
+      }, storageKeys('server'));
       await page.route('**/matchmake/**', (route) => route.abort('connectionrefused'));
     },
     // The title first, like everything else since M9. A captain who already

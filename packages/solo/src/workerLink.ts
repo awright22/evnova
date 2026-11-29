@@ -13,6 +13,7 @@
 import {
   SoloError,
   type FromWorker,
+  type Keeping,
   type LinkResponse,
   type SocketEvents,
   type SoloLink,
@@ -41,15 +42,22 @@ export function fromWorker(worker: Worker): WorkerLike {
   };
 }
 
+/** What the worker says once the world is up. */
+export interface Started {
+  readonly restored: boolean;
+  readonly keeping: Keeping;
+}
+
 export interface WorkerLink extends SoloLink {
   /**
    * Settles once the world has started or failed to.
    *
-   * Resolves with whether a saved world was found. Rejects with a `SoloError`
-   * that says why. Nothing has to wait for it: requests made before the world
-   * is up are held by the worker and answered when it is.
+   * Resolves with whether a saved world was found, and whether this one is
+   * being kept. Rejects with a `SoloError` that says why. Nothing has to wait
+   * for it: requests made before the world is up are held by the worker and
+   * answered when it is.
    */
-  readonly ready: Promise<{ readonly restored: boolean }>;
+  readonly ready: Promise<Started>;
   /** Keep the world as it is now. Resolves when it has been written. */
   save(): Promise<void>;
   /**
@@ -79,8 +87,8 @@ export function connectWorker(worker: WorkerLike, options: SoloOptions = {}): Wo
   const sockets = new Map<number, SocketEvents>();
   const keptListeners: (() => void)[] = [];
 
-  let ready!: Waiting<{ readonly restored: boolean }>;
-  const readyPromise = new Promise<{ readonly restored: boolean }>((resolve, reject) => {
+  let ready!: Waiting<Started>;
+  const readyPromise = new Promise<Started>((resolve, reject) => {
     ready = { resolve, reject };
   });
   // A caller that never looks at `ready` must not turn a failed start into an
@@ -101,7 +109,7 @@ export function connectWorker(worker: WorkerLike, options: SoloOptions = {}): Wo
     switch (data.kind) {
       case 'ready':
         started = true;
-        ready.resolve({ restored: data.restored });
+        ready.resolve({ restored: data.restored, keeping: data.keeping });
         return;
       case 'failed':
         fail(new SoloError(data.reason, data.message));
@@ -199,5 +207,28 @@ export function connectWorker(worker: WorkerLike, options: SoloOptions = {}): Wo
     onKept: (listener) => {
       keptListeners.push(listener);
     },
+  };
+}
+
+/**
+ * A link to a world that never started, for when there is no worker to talk to.
+ *
+ * A browser can refuse to start the worker at all. The page still needs a
+ * link, so that the client loads, asks, is refused, and shows the failure it
+ * has a screen for. Without one the page would be blank.
+ */
+export function failedLink(error: SoloError): WorkerLink {
+  const ready = Promise.reject<Started>(error);
+  ready.catch(() => undefined);
+  return {
+    ready,
+    http: () => Promise.reject(error),
+    open(_url, on) {
+      queueMicrotask(() => on.close(ABNORMAL_CLOSURE, error.message));
+      return { send: () => undefined, close: () => undefined };
+    },
+    save: () => Promise.resolve(),
+    erase: () => Promise.resolve(),
+    onKept: () => undefined,
   };
 }

@@ -28,9 +28,9 @@ import { Board } from './commissions/Board.tsx';
 import { Convoy } from './convoy/Convoy.tsx';
 import { Offers } from './offers/Offers.tsx';
 import { Admin } from './admin/Admin.tsx';
-import { forgetAccount, httpBaseFrom, loadAccount } from './game/account.ts';
+import { httpBaseFrom, loadAccount } from './game/account.ts';
 import { soloFailureOf, soloWorld, type SoloStatus } from './solo.ts';
-import { startNewWorld } from './shell/newWorld.ts';
+import { forgetCaptain, startNewWorld } from './shell/newWorld.ts';
 import { Title } from './shell/Title.tsx';
 import { flightAudio } from './audio/flight.ts';
 import { playNotice } from './audio/notices.ts';
@@ -124,13 +124,14 @@ export function App(): React.JSX.Element {
     if (!solo) return undefined;
     let watching = true;
     solo.ready.then(
-      ({ restored }) => {
+      ({ restored, keeping }) => {
         if (!watching) return;
-        // A world made on this visit has no captains in it. Whoever this
-        // device was signed in as belonged to a world that is gone, and
-        // offering to take them back to it would end in a refusal.
-        if (!restored) forgetAccount();
-        setWorld({ kind: 'up', restored });
+        // A world made on this visit has no captains in it, so whoever the
+        // device holds for it is from a world that is gone. A world that is
+        // not being kept is always new, and has its own place on the device
+        // (see `storage.ts`), so this never reaches the kept world's captain.
+        if (!restored) forgetCaptain();
+        setWorld({ kind: 'up', restored, keeping });
       },
       (error: unknown) => {
         if (!watching) return;
@@ -195,21 +196,37 @@ export function App(): React.JSX.Element {
   }
 
   if (world?.kind === 'failed' && solo) {
-    return world.reason === 'open-elsewhere' ? (
-      <Failure
-        heading="Open in another tab"
-        body="This browser's world is already running in another tab. Two would save over each other, so this one has not been started. Close the other tab, then reload this page."
-        detail={world.detail}
-        action={{ label: 'Reload', run: () => window.location.reload() }}
-      />
-    ) : (
-      <Failure
-        heading="The world would not open"
-        body="The world kept in this browser could not be started. It may have been saved by a newer build than this one. Starting a new world throws the kept one away, and the captain in it."
-        detail={world.detail}
-        action={{ label: 'Start a new world', run: () => void startNewWorld(solo) }}
-      />
-    );
+    switch (world.reason) {
+      case 'open-elsewhere':
+        return (
+          <Failure
+            heading="Open in another tab"
+            body="This browser's world is already running in another tab. Two would save over each other, so this one has not been started. Close the other tab, then reload this page."
+            detail={world.detail}
+            action={{ label: 'Reload', run: () => window.location.reload() }}
+          />
+        );
+      case 'unsupported':
+        // Nothing to press: no control on the page can change what the
+        // browser allows it.
+        return (
+          <Failure
+            heading="This browser will not run it"
+            body="The single-player build runs the game's server inside the page, which needs a Web Worker and WebAssembly. This browser, or the frame this page is shown in, has refused one of them. Opening the page in a browser tab of its own, or in another browser, is the way round it."
+            detail={world.detail}
+            action={undefined}
+          />
+        );
+      case 'broken':
+        return (
+          <Failure
+            heading="The world would not open"
+            body="The world kept in this browser could not be started. It may have been saved by a newer build than this one. Starting a new world throws the kept one away, and the captain in it."
+            detail={world.detail}
+            action={{ label: 'Start a new world', run: () => void startNewWorld(solo) }}
+          />
+        );
+    }
   }
 
   return <Game settings={settings} onSettings={change} />;

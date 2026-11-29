@@ -14,14 +14,36 @@ const DATABASE = 'marque-solo';
 const RECORDS = 'world';
 const KEY = 'database';
 
+/**
+ * The browser gives this page no storage.
+ *
+ * Different from a storage that holds something unreadable: there the world
+ * cannot be started, and here it can, only not kept. The worker tells the two
+ * apart by this class.
+ */
+export class NoStorage extends Error {
+  constructor(why: string) {
+    super(`the browser gives this page nowhere to keep the world: ${why}`);
+    this.name = 'NoStorage';
+  }
+}
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
+    let request: IDBOpenDBRequest;
+    try {
+      // Missing altogether in some embedded browsers, and present but
+      // throwing in frames the browser does not trust with storage.
+      request = indexedDB.open(DATABASE, 1);
+    } catch (error) {
+      reject(new NoStorage(error instanceof Error ? error.message : String(error)));
+      return;
+    }
     request.onupgradeneeded = () => {
       request.result.createObjectStore(RECORDS);
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('the browser would not open its storage'));
+    request.onerror = () => reject(new NoStorage(request.error?.message ?? 'it would not open'));
     request.onblocked = () => reject(new Error('the browser is holding its storage for another tab'));
   });
 }

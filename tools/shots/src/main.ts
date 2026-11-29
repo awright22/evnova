@@ -27,7 +27,7 @@ import { requirePortFree, storageKeys, type StorageKeys } from '@marque/harness'
 import { runSeed } from '@marque/harness/seed';
 
 /** Where the client keeps a captain, in the build these captures are of. */
-const CLIENT_KEYS = storageKeys(false);
+const CLIENT_KEYS = storageKeys('server');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../..');

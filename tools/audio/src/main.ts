@@ -334,7 +334,7 @@ async function listen(
         // fails with a selector timeout, which is the truth.
       }
     },
-    [CALLSIGN, deviceToken, storageKeys(false)] as [string, string, StorageKeys],
+    [CALLSIGN, deviceToken, storageKeys('server')] as [string, string, StorageKeys],
   );
 
   // `harness=1` publishes the room for the flying below and turns the full

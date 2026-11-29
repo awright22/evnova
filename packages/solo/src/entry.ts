@@ -14,8 +14,8 @@
 import { registerSoloWorld } from '@marque/client/src/solo.ts';
 
 import { installSolo } from './page.ts';
-import type { SoloOptions } from './protocol.ts';
-import { connectWorker, fromWorker } from './workerLink.ts';
+import { SoloError, type SoloOptions } from './protocol.ts';
+import { connectWorker, failedLink, fromWorker, type WorkerLink } from './workerLink.ts';
 
 /**
  * Options from the page's address, for trying things that are slow to reach.
@@ -24,6 +24,10 @@ import { connectWorker, fromWorker } from './workerLink.ts';
  * opening purse. `?speed=20` runs the economy that many times faster than the
  * clock. Both apply to the world as it runs on this visit; `marks` only
  * matters when a captain is first entered.
+ *
+ * `?keep=off` makes a throwaway world for this visit: new, kept nowhere, and
+ * gone when the page closes. The world already kept in the browser is left
+ * alone and is there again on the next visit without the option.
  */
 function optionsFrom(search: string): SoloOptions {
   const asked = new URLSearchParams(search);
@@ -41,15 +45,28 @@ function optionsFrom(search: string): SoloOptions {
   return {
     ...(startingMarks !== undefined ? { startingMarks } : {}),
     ...(timeScale !== undefined ? { timeScale } : {}),
+    ...(asked.get('keep') === 'off' ? { keep: false } : {}),
   };
 }
 
-const worker = new Worker(new URL('./worker/main.ts', import.meta.url), {
-  type: 'module',
-  name: 'marque-world',
-});
+/** Start the worker and tell it to start the world, or say why that could not be done. */
+function startWorld(): WorkerLink {
+  try {
+    const worker = new Worker(new URL('./worker/main.ts', import.meta.url), {
+      type: 'module',
+      name: 'marque-world',
+    });
+    return connectWorker(fromWorker(worker), optionsFrom(location.search));
+  } catch (error) {
+    // The browser refused to make the worker: it does in a frame it has
+    // sandboxed, for one. The client is still loaded, on a link that fails,
+    // so that it says so on the screen it has for a world that will not start.
+    const why = error instanceof Error ? error.message : String(error);
+    return failedLink(new SoloError('unsupported', `this browser would not start the world's worker: ${why}`));
+  }
+}
 
-const link = connectWorker(fromWorker(worker), optionsFrom(location.search));
+const link = startWorld();
 installSolo(link);
 
 registerSoloWorld({

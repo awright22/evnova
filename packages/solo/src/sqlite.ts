@@ -47,8 +47,17 @@ export interface SqliteStore extends Store {
  */
 const SAVEPOINT = 'nested';
 
+export interface SqliteStoreOptions {
+  /**
+   * Called each time a transaction has been committed, from outside any
+   * transaction. Every economic action is one transaction, so this is the
+   * moment something worth keeping has just happened.
+   */
+  readonly onCommit?: () => void;
+}
+
 /** Wrap an open sql.js database as the server's store, migrated to the current schema. */
-export function openSqliteStore(database: Database): SqliteStore {
+export function openSqliteStore(database: Database, options: SqliteStoreOptions = {}): SqliteStore {
   // Off by default in SQLite, and per connection. The server relies on it: a
   // pilot's rows go when their account does.
   database.run('PRAGMA foreign_keys = ON');
@@ -60,6 +69,10 @@ export function openSqliteStore(database: Database): SqliteStore {
 
   /** How many transactions deep the caller is. Zero is outside any. */
   let depth = 0;
+  /** Set when an outermost transaction has just committed and nobody has been told yet. */
+  let committed = false;
+  /** False while the store is still being opened. */
+  let open = false;
 
   const transaction = <T>(run: () => T): T => {
     const outermost = depth === 0;
@@ -73,6 +86,7 @@ export function openSqliteStore(database: Database): SqliteStore {
         throw new TypeError('a transaction cannot return a promise');
       }
       database.run(outermost ? 'COMMIT' : `RELEASE ${SAVEPOINT}`);
+      committed = outermost;
       return result;
     } catch (error) {
       try {
@@ -85,10 +99,19 @@ export function openSqliteStore(database: Database): SqliteStore {
       throw error;
     } finally {
       depth -= 1;
+      // Told last, with the transaction fully closed, so that a listener is
+      // free to read the database or copy it.
+      if (committed) {
+        committed = false;
+        if (open) options.onCommit?.();
+      }
     }
   };
 
+  // Migrating is part of opening. Its commit is not announced: the caller
+  // does not have the store yet, and could do nothing with the news.
   migrate(raw, transaction);
+  open = true;
 
   return {
     // The query builder's types are per driver and the server is written

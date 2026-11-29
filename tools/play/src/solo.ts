@@ -11,6 +11,7 @@
  *
  *   1. a new captain flies the same first voyage as `pnpm play:new`;
  *   2. the page is reloaded, and the world and the captain have to come back;
+ *      and a throwaway world (`?keep=off`) has to leave both as they were;
  *   3. a second tab has to be refused, because two would save over each other;
  *   4. the admin page has to open and its ledger has to reconcile;
  *   5. a captain the world does not know has to be sent to the Register;
@@ -43,6 +44,8 @@ const SITE_PORT = 4176;
 /** The sub-path the site is served under, as a repository's name is on GitHub Pages. */
 const MOUNT = 'marque';
 const CALLSIGN = 'Sailing Alone';
+/** The captain entered in the throwaway world. */
+const PASSING = 'Passing Through';
 /** A purse no opening kit comes to, so that seeing it proves the option reached the world. */
 const ASKED_MARKS = 250_000;
 const ASKED_SPEED = 20;
@@ -59,9 +62,9 @@ const PURSE_ON_GLASS = `Number((document.querySelector('.hud__purse-value')?.tex
 const REFUSED_TOKEN = 'bad-token';
 
 /** Where the single-player build keeps its captain, which is not where the other build does. */
-const KEYS = storageKeys(true);
+const KEYS = storageKeys('kept');
 /** And where the build played against a server keeps its own, on the same address. */
-const SERVER_KEYS = storageKeys(false);
+const SERVER_KEYS = storageKeys('server');
 /** A sign-in on a real server, which nothing this build does may touch. */
 const SERVER_CAPTAIN = {
   token: 'a-token-from-the-real-server',
@@ -176,6 +179,54 @@ async function play(browser: Playwright.Browser, site: StaticSite): Promise<void
     'with the purse the voyage left them',
     Number.isFinite(after.purse) && after.purse === before.purse,
     `${before.purse} M before, ${after.purse} M after`,
+  );
+
+  // --- 2b. A throwaway world ----------------------------------------------------
+  //
+  // Asked for in the address. It has to be a new world with no captain, and
+  // it has to leave the kept world and the kept captain exactly as they were,
+  // even though a captain is entered in it on the same device.
+  await page.goto(`${site.url}?keep=off`, { waitUntil: 'load' });
+  await page.waitForSelector('.title__plate', { timeout: 30_000 });
+  const throwaway = await worldSays(page, 'up');
+  record('?keep=off makes a throwaway world', /throwaway/.test(throwaway), throwaway);
+  const throwawayDoor = (await page.locator('.title__doors .button--primary').textContent()) ?? '';
+  record('with no captain in it', /enter the register/i.test(throwawayDoor), throwawayDoor);
+
+  await page.locator('.title__doors .button--primary').click();
+  await page.waitForSelector('.register', { timeout: 20_000 });
+  await page.locator('.register__input').first().fill(PASSING);
+  await page.getByRole('button', { name: /file for an open ticket/i }).first().click();
+  await page.waitForSelector('.register__phrase', { timeout: 30_000 });
+  await page.getByRole('button', { name: /i have written it down/i }).first().click();
+  await page.waitForSelector('.hud', { timeout: 60_000 });
+  await page.waitForFunction(SYSTEM_IS_NAMED, undefined, { timeout: 30_000 });
+  const passing = ((await page.locator('.hud__callsign').first().textContent()) ?? '').trim();
+  record('a captain can be entered in it and reach the sky', passing === PASSING, passing);
+
+  await page.goto(site.url, { waitUntil: 'load' });
+  await page.waitForSelector('.title__plate', { timeout: 30_000 });
+  const backToKept = await worldSays(page, 'up');
+  record(
+    'the kept world is there again afterwards',
+    /kept here/.test(backToKept) && !/new world/.test(backToKept),
+    backToKept,
+  );
+  await page.locator('.title__doors .button--primary').click();
+  await page.waitForSelector('.hud', { timeout: 60_000 });
+  await page.waitForFunction(SYSTEM_IS_NAMED, undefined, { timeout: 30_000 });
+  await untilPurseReads(page, before.purse);
+  const keptCaptain = {
+    callsign: ((await page.locator('.hud__callsign').first().textContent()) ?? '').trim(),
+    system: await systemOnGlass(page),
+    purse: await purseOnGlass(page),
+  };
+  record(
+    'and its captain is the one the device goes back to, untouched',
+    keptCaptain.callsign === CALLSIGN &&
+      keptCaptain.system === before.system &&
+      keptCaptain.purse === before.purse,
+    `${keptCaptain.callsign} in ${keptCaptain.system} with ${keptCaptain.purse} M`,
   );
 
   // --- 3. A second tab --------------------------------------------------------

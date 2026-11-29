@@ -14,6 +14,7 @@
 import {
   SoloError,
   type FromWorker,
+  type Keeping,
   type SocketHandle,
   type SoloLink,
   type SoloOptions,
@@ -23,7 +24,11 @@ import {
 /** What the loop needs done for it. */
 export interface Backing {
   /** Open the world and start the host on it. */
-  boot(options: SoloOptions): Promise<{ readonly host: SoloLink; readonly restored: boolean }>;
+  boot(options: SoloOptions): Promise<{
+    readonly host: SoloLink;
+    readonly restored: boolean;
+    readonly keeping: Keeping;
+  }>;
   /** Keep the world as it is now. */
   save(): Promise<void>;
   /** Throw the kept world away. The running one is left as it is. */
@@ -111,7 +116,7 @@ export function serve(backing: Backing, post: Post): (message: ToWorker) => void
           (started) => {
             host = started.host;
             phase = 'ready';
-            post({ kind: 'ready', restored: started.restored });
+            post({ kind: 'ready', restored: started.restored, keeping: started.keeping });
             for (const waiting of early.splice(0)) pass(host, waiting);
           },
           (error: unknown) => {

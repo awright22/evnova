@@ -85,7 +85,7 @@ describe('a world that starts', () => {
         setWorld(new World(SYSTEM_CLOCK, openSqliteStore(new SQL.Database())));
         const { startHost } = await import('../host.ts');
         host = await startHost();
-        return { host, restored: false };
+        return { host, restored: false, keeping: 'kept' };
       },
       save: () => {
         kept.saves += 1;
@@ -122,7 +122,7 @@ describe('a world that starts', () => {
     expect(answered).toBe(false);
 
     letItStart();
-    await expect(link.ready).resolves.toEqual({ restored: false });
+    await expect(link.ready).resolves.toEqual({ restored: false, keeping: 'kept' });
 
     const answer = await early;
     expect(answer.status).toBe(200);
@@ -205,6 +205,27 @@ describe('a world that starts', () => {
     const left = new Promise<number>((resolve) => room.onLeave((code) => resolve(code)));
     await room.leave();
     expect(typeof (await left)).toBe('number');
+  });
+});
+
+describe('a world with no worker', () => {
+  it('fails as a world that would not start, so the client has something to show', async () => {
+    const { failedLink } = await import('../workerLink.ts');
+    const link = failedLink(new SoloError('broken', 'this browser would not start a worker'));
+
+    await expect(link.ready).rejects.toMatchObject({ reason: 'broken' });
+    await expect(
+      link.http({ method: 'GET', url: `${HTTP}/health`, headers: {}, body: undefined }),
+    ).rejects.toBeInstanceOf(SoloError);
+
+    const closed: number[] = [];
+    link.open(`ws://${SOLO_HOST}/process/room?sessionId=s`, {
+      open: () => undefined,
+      message: () => undefined,
+      close: (code) => closed.push(code),
+    });
+    await until('the socket to be closed', () => closed.length === 1);
+    expect(closed).toEqual([1006]);
   });
 });
 
