@@ -38,6 +38,7 @@ After a restart or a context compaction:
 - `pnpm verify`, `pnpm verify:<area>`: end-to-end checks against a real server. The areas are the script names in `package.json`.
 - `pnpm play:new`, `pnpm play:late`: scripted sessions through the real client
 - `pnpm play:solo`: the single-player build, built and played from its static files with no server running
+- `pnpm play:new -- --slow 6`, `pnpm play:solo -- --slow 6`: the same sessions with every page six times slower. CI's runners are slower than this machine, and a session that only passes at full speed fails there.
 - `pnpm sim`: headless bot soak with a written report
 - `pnpm arena`: seeded fights and lane arrivals through the game's own step, as a table
 - `pnpm shots`: screenshots and recorded sequences of every screen into `artifacts/shots/`

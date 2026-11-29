@@ -1372,3 +1372,24 @@ transactions need. `buffer` and `events` (MIT): the browser versions of the
 two Node modules the Colyseus core uses throughout. None is in the server or
 in the client built for a real server.
 
+**2026-11-29. The scripted first voyage lands by the game's own helm.**
+The voyage that `pnpm play:new` and `pnpm play:solo` share used to come
+alongside by hand: burn, read the instruments, brake, look for the landing
+prompt, press L. How far the hull coasted depended on how fast the script
+could read the screen, and on GitHub's runner it left the berth's reach: the
+new single-player job passed on its first run there and failed on the next
+two, at this step. The game has had a helm on L since the deep pass, which
+flies to the nearest berth from anywhere and asks to be taken alongside. The
+voyage now presses L, watches the travel panel, and presses again only when
+the panel shows the helm has let go, which is what a captain would do. It
+reports how many presses it took and what the glass read before each.
+
+**2026-11-29. A session can be rehearsed on a slow machine: `--slow N`.**
+Both sessions take `-- --slow N`, which runs every page N times slower with
+the browser's own CPU throttle. At six times slower both pass, and the
+single-player session needed two presses of L where it needs one at full
+speed, which is the failure the runner showed. A worker is not slowed by the
+throttle, so the server in the single-player build keeps its rate (29.8 steps
+a second in that run): the rehearsal is of a slow page, not a slow machine in
+every respect.
+

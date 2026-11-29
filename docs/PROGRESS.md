@@ -1660,7 +1660,7 @@ Headless Chromium with software rendering, on this machine.
 
 | | Single-player build | A server on localhost |
 |---|---|---|
-| Server step rate (30 asked) | 30.1 a second | 30.0 a second |
+| Server step rate (30 asked) | 30.1 a second here; 25.2 on GitHub's two-core runner | 30.0 a second |
 | Server step, mean / p99 | 0.125 ms / 0.6 ms | 0.195 ms / 0.52 ms |
 | Link time shown on the glass | 161 ms | 235 ms |
 | Client frame rate | 22 a second | 22 a second |
@@ -1686,8 +1686,8 @@ measured.
 | Check | Result |
 |---|---|
 | `pnpm check` | typecheck and lint clean; 1,021 tests in 57 files: 754 before this work, 64 new, and the server's 203 run a second time on the WebAssembly store |
-| `pnpm play:solo` | 41 of 41 on the final code here, and passed on GitHub's runner (CI run 64; the session took 1 minute 40 seconds there) |
-| `pnpm play:new` | 14 of 14 |
+| `pnpm play:solo` | 41 of 41 on the final code here, on three runs in a row, and again with every page six times slower (`-- --slow 6`) |
+| `pnpm play:new` | 14 of 14, and again at six times slower |
 | `pnpm play:late` | 29 of 29 |
 | `pnpm verify` | passed: two browser clients on one server |
 | `pnpm verify:authority` | 6 of 6 |
@@ -1710,7 +1710,7 @@ measured.
 | `pnpm build` | client 1,327.90 kB (405.41 kB gzipped); server builds |
 | `pnpm build:solo` | builds here and in CI |
 | The Pages workflow's layout step | run by hand for both cases: with a server URL and without |
-| CI on GitHub | run 64 green on all six jobs, the new single-player job among them |
+| CI on GitHub | run 67 green on all six jobs. Its single-player job passed 41 of 41, landing on one press of L. Run 64 had passed it too; runs 65 and 66 failed it at the voyage's old hand-flown landing, which the helm landing replaced |
 
 Not run again for this work: the full `pnpm shots` sweep of 47 screens and
 `pnpm arena`. Neither is touched by it. The only change to a screen of the
@@ -1725,6 +1725,11 @@ single-player build and looked at.
   Every check ran in headless Chromium. The APIs used (module workers,
   WebAssembly, IndexedDB, Web Locks) are in all three current browsers, but
   that is their documentation and not a run.
+- **The server shares the machine with the client, and falls behind on a
+  small one.** Here it held its 30 steps a second. On GitHub's runner, which
+  has two cores and draws in software, it held 25.2. A real server has a
+  machine of its own. A tester on an ordinary desktop should not see this,
+  and it has not been measured on one.
 - **The world stops when the tab closes.** A real server's economy keeps
   moving overnight; this one resumes where it was. Prices drift only while it
   is open.
@@ -1750,6 +1755,13 @@ single-player build and looked at.
 - **The Pages workflow has not run.** It needs the branch on `main` and Pages
   turned on. Its layout step was run locally for both cases, with and without
   a server URL.
+- **On a slow page the helm's first approach can be let go.** With every
+  page six times slower, one press of L was not enough in the single-player
+  session: the panel went from "too fast to come alongside" to empty, and a
+  second press landed her. At full speed one press has always been enough.
+  What made the helm let go was not captured: the refusal line, if there was
+  one, had cleared by the time the session looked. It is how the first
+  voyage failed on GitHub's runner before it was changed to ask again.
 - **`pnpm verify:orders` is sensitive to a busy machine.** It failed 18 of 24
   once, when it ran at the same moment as a browser session rendering in
   software on every core, and passed 24 of 24 on three runs alone. Its world
