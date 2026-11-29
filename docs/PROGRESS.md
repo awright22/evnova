@@ -1934,6 +1934,14 @@ Listed in full, because the design is mine to account for.
 - **The page does not rubber-band, and a sideways swipe on a trackpad does
   not take the browser back a page.** `overscroll-behavior: none` on the
   page. It was put there for a thumb, and it holds for a trackpad too.
+- **The page cannot be pinched larger, or zoomed by two quick presses.** On
+  any touch screen, a laptop's included. Safari on a Mac sends the same
+  event for a pinch on its trackpad as an iPhone does for two fingers, so it
+  should hold there too; that is from how Safari is documented and was not
+  tried. A page pinched larger at a berth stayed larger in the sky, where
+  nothing could undo it. The interface scale in Settings is the way to make
+  things larger. This was in the decision log and the owner's list and had
+  been left out of this one.
 
 Everything else on a desktop is meant to be exactly as it was, and the full
 desktop sweep was run and looked at to check: see Verification.
