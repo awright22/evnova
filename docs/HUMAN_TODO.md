@@ -209,14 +209,75 @@ and open the Bourse. Tell me anything that looks wrong and I will fix it.
 ## 4. Deployment
 
 Everything that can be built is built: `Dockerfile`, `fly.toml` and
-`.github/workflows/deploy-client.yml` are in the repository and the production
+`.github/workflows/deploy-pages.yml` are in the repository and the production
 server bundle has been run and checked here. What is left needs your accounts.
 
-The client is free to host. The server is the one item that **costs money**:
-expect a few dollars a month for the smallest always-on machine plus a 1 GB
-volume.
+There are two things to publish, and they do not depend on each other:
 
-Do the server first, because the client build needs the server's URL.
+| | What it is | Needs | Costs |
+|---|---|---|---|
+| **4.0 The single-player build** | The whole game in one browser tab, for testing. One captain, no other players. | GitHub Pages turned on, and this branch on `main`. | Nothing |
+| **4a + 4b The real game** | The server your group plays on, and the client pointed at it. | A host for the server (4a), then the Pages variable (4b). | A few dollars a month for the smallest always-on machine plus a 1 GB volume |
+
+The single-player build can go up today. The real game needs the server first,
+because its client is built with the server's URL in it.
+
+### 4.0 The single-player build, on GitHub Pages
+
+It is published by the same workflow as the client, at `solo/` under the
+site's address, whether or not a server exists yet.
+
+1. In the repository on GitHub: **Settings → Pages → Build and deployment →
+   Source**, choose **GitHub Actions**. Do this first: a deploy that runs
+   before Pages is turned on fails, and has to be run again.
+
+2. Get this branch onto `main`. The workflow runs from `main`, and GitHub only
+   lets the default branch deploy to Pages unless you change that. Either
+   merge `claude/trusting-planck-jet8il` yourself or tell me to open a pull
+   request: I do not push to `main` or open one unasked.
+
+3. The merge starts the workflow. To start it by hand: **Actions → Deploy to
+   Pages → Run workflow**. The run prints the site's address. The game is at
+   that address plus `solo/`, which for this repository should be
+   `https://awright22.github.io/evnova/solo/`. Until section 4b is done, the
+   bare address sends you on to `solo/` as well.
+
+To try it on your own machine instead, with no GitHub involved:
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm build:solo
+```
+
+```bash
+pnpm --filter @marque/solo run preview
+```
+
+and open the address the last command prints.
+
+What to know about it:
+
+- **The world is kept in the browser** you play in, on that device only, and
+  survives closing the tab. Clearing the site's data removes it. So does
+  **Settings → This world → Start a new world**.
+- **One tab at a time.** A second tab is told the world is open elsewhere.
+- **You are an admin.** Add `?admin` to the address for the books.
+- **Three options go in the address**, for getting to things faster:
+  `?marks=250000` gives a new captain that purse (it applies when a captain
+  is first entered, so use it on a new world); `?speed=20` runs the economy
+  twenty times faster; `?keep=off` gives a throwaway world for this visit and
+  leaves your kept one alone. They combine: `?keep=off&marks=1000000`.
+- **The page carries the server's code**, minified, with source maps beside
+  it as the client build already has. The repository is public, so this shows
+  nothing that is not already readable there, and there are no secrets in it.
+  If the repository is ever made private, say so and I will turn the maps off
+  for the published build.
+- **It is not a substitute for playing together.** There are no other
+  captains, so nothing that takes two (trades between captains, convoys,
+  shared commissions) can be tried in it.
 
 ### 4a. The server, on Fly.io
 
@@ -305,11 +366,12 @@ Your server URL for the next part is `wss://YOUR-APP-NAME.fly.dev` — note
    - Name: `MARQUE_SERVER_URL`
    - Value: `wss://YOUR-APP-NAME.fly.dev`
 
-   The deploy workflow fails with that instruction if the variable is missing,
-   rather than publishing a client that cannot reach anything.
+   Without it the workflow still runs, and publishes only the single-player
+   build (section 4.0). With it, the client for the real game is published at
+   the site's address and the single-player build stays at `solo/`.
 
-3. Push to `main`, or run **Actions → Deploy client → Run workflow**. The run
-   prints the published URL.
+3. Push to `main`, or run **Actions → Deploy to Pages → Run workflow**. The
+   run prints the published URL.
 
 If you serve the client from your own domain or a user page rather than a
 project page, also set a `MARQUE_BASE` variable to the path it is served from
@@ -386,10 +448,20 @@ Not blocking: I have picked a defensible default and logged it in
   (`perUnit` in `commissions.json`); whether 60 damage is the right size for
   an accident (`tuning.law.strayDamage`).
 - **Where the server runs, and when this branch goes to `main`.** Everything
-  in this pass is on `claude/trusting-planck-jet8il`. The client deploy runs
+  in this pass is on `claude/trusting-planck-jet8il`. The Pages deploy runs
   from `main`, and the server needs a host that stays up (section 4a is
   written for Fly.io; a home machine behind a tunnel works too). Say which,
-  and whether you want a pull request or a merge.
+  and whether you want a pull request or a merge. The single-player build
+  (section 4.0) needs only the merge.
+- **A device the server does not recognise now lands on the Register.** It
+  used to land on a "Refused" screen with nothing to press. This is in the
+  real game as well as the single-player build. The stored account is not
+  cleared until a new one replaces it. If you would rather a refused device
+  stayed refused, say so.
+- **In the single-player build every captain is an admin and there is no
+  invite code.** That is what `ADMIN_CALLSIGNS=*` and an empty `INVITE_CODE`
+  do, set in `packages/solo/src/worker/main.ts`. Neither changes the real
+  server, whose settings are your own.
 
 - **Two palette values were lightened for contrast.** Spec section 4 says to
   adjust lightness for AA while keeping the hues. Text muted `#5C6777` reached

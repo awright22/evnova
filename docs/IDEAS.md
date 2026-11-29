@@ -178,3 +178,32 @@ are parked here rather than built.
   short delay away. That is defensible — the slowest system gates the rest —
   but it is invisible on the grid, and the editor's shield panel is the place
   it would have to be said.
+
+## The single-player build, taken further
+
+Found while building it (2026-11-29). None of these was asked for. The build
+is a testing tool, and each of these would make it more than that.
+
+- **Two captains in one browser.** The server could run in a SharedWorker
+  instead of a dedicated one, so that two tabs join the same world as two
+  captains. That would make the things that take two (trades between
+  captains, convoys, shared commissions) testable without a server. It needs
+  a way for each tab to hold a different captain, which the storage names do
+  not allow today, and SharedWorker is missing from Chrome on Android.
+- **Bots for company.** The bot client speaks the real protocol, and the link
+  to the worker carries it. A few bots joined through that link would give a
+  single-player world traffic that trades and fights like captains do. They
+  would have to be bundled for the browser, which the bot tool is not.
+- **The world as a file.** The world is already the bytes of a SQLite
+  database. A button to download it and one to load one back would let a
+  tester keep a world, hand it to someone else, or send in the exact state
+  that shows a bug. It would also be a backup, which the browser's storage is
+  not.
+- **A clock that catches up.** The single-player world stops when the tab is
+  closed, where the real one keeps trading overnight. The world service
+  already takes elapsed time, so on opening it could be stepped through the
+  hours it was closed. Whether a tester wants to come back to a changed market
+  is a design question, which is why this is here and not built.
+- **Offline, installed.** With a service worker caching the files, the
+  single-player build would open with no connection at all and could be
+  installed as an app. Nothing in it needs a network once it has loaded.

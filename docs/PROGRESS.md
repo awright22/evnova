@@ -3,10 +3,11 @@
 Milestone checklist and current state. Scope lives in `docs/SPEC.md`; this file
 tracks what is done. Update it in the same commit that completes an item.
 
-**Current state: M0–M10 complete, then a ship rendering pass (2026-11-21)
-and a deep pass over interface, graphics and mechanics (2026-11-28, closed
-2026-11-29 with everything run on it). What is still open is listed under
-the deep pass's known issues, at the end.**
+**Current state: M0–M10 complete, then a ship rendering pass (2026-11-21),
+a deep pass over interface, graphics and mechanics (2026-11-28, closed
+2026-11-29 with everything run on it), and a single-player build that runs
+the whole game in one browser tab (2026-11-29). What is still open is listed
+under the known issues of the last two reports, at the end.**
 
 Legend: `[ ]` open · `[x]` done · `[~]` in progress
 
@@ -1581,3 +1582,186 @@ What was run on the final tree, and what it said:
   it is as unmeasured there as everything else is.
 - **The range's line keeps the last thing it said.** "Force Majeure took her
   apart" stands through the next bout until something else replaces it.
+
+---
+
+## The single-player build — 2026-11-29
+
+The owner asked for a single-player version for testing that could be put on
+GitHub Pages. This is the record of building it.
+
+### What is now playable
+
+The whole game in one browser tab, with nothing else running. `pnpm
+build:solo` writes static files; opened from any static host they are the
+client, unchanged, and the game server beside it in a Web Worker on a database
+kept in the browser. The page makes no network request except for its own
+files.
+
+A captain signs up at the Register, flies, trades, builds, jumps and fights
+NPC traffic exactly as on a server, because it is the server: the same rooms,
+validation, economy and content. What it does not have is other captains.
+
+- **The world is kept.** It is written to the browser's storage about 150 ms
+  after each committed transaction, and comes back on the next visit with the
+  captain where they were. Settings has a block that throws it away.
+- **One tab at a time.** A second tab is refused and says why.
+- **Three options go in the address.** `?marks=N` sets a new captain's
+  opening purse, `?speed=N` runs the economy N times faster, and `?keep=off`
+  gives a throwaway world that leaves the kept one alone.
+- **Every captain is an admin**, so `?admin` opens the books. The Register
+  asks for a callsign and nothing else: there is no invite code to ask for.
+- **It degrades instead of failing.** A browser with no storage gets a world
+  that lasts until the page closes, and is told. A browser that will not
+  start the worker, or will not run WebAssembly, gets a failure screen that
+  says that is the reason.
+
+One thing changed in the game played against a server, as a fix: a device
+whose token the server does not recognise is now sent to the Register with a
+line saying why. It used to stop on a "Refused" screen with nothing to press.
+
+### How to run it
+
+```
+pnpm build:solo                           # the site, into packages/solo/dist
+pnpm --filter @marque/solo run preview    # serve it locally
+pnpm play:solo                            # build it, serve it, and play it: 41 checks
+```
+
+Publishing is `docs/HUMAN_TODO.md`, section 4.0: turn GitHub Pages on and get
+the branch onto `main`. The deploy workflow publishes it at `solo/`.
+
+### How it is put together
+
+`docs/DESIGN.md` section 1 has the picture and the decision log has the
+reasons. In short:
+
+- The client is built to call an address that cannot exist. On the page,
+  `fetch` and `WebSocket` are replaced for that one host with versions that
+  post to the worker (`packages/solo/src/page.ts`, `workerLink.ts`).
+- In the worker, the server's rooms are joined through the library's own
+  `connectClientToRoom` with a client object that answers over `postMessage`
+  (`host.ts`, `loopback.ts`, `worker/serve.ts`).
+- The server's database is the same `Store` on SQLite compiled to WebAssembly
+  (`sqlite.ts`), saved whole to IndexedDB (`worker/saved.ts`).
+- The few Node modules the server imports have browser stand-ins
+  (`src/node/`), and the build refuses any other.
+
+Three seams were cut in the server to allow it, none of which changes how it
+runs on a machine: the database driver is behind an interface
+(`db/store.ts`), settings can come from a global instead of the process
+environment (`config.ts`), and the rooms and their wiring to the world are
+separate from the code that binds a port (`rooms/definitions.ts`,
+`rooms/wiring.ts`).
+
+### Measurements
+
+Headless Chromium with software rendering, on this machine.
+
+| | Single-player build | A server on localhost |
+|---|---|---|
+| Server step rate (30 asked) | 30.1 a second | 30.0 a second |
+| Server step, mean / p99 | 0.125 ms / 0.6 ms | 0.195 ms / 0.52 ms |
+| Link time shown on the glass | 161 ms | 235 ms |
+| Client frame rate | 22 a second | 22 a second |
+
+The link time is mostly this machine's 22 frames a second and the server's
+step and patch rates, in both columns: it measures an input going out and its
+acknowledgement coming back in a state patch, so it is never near zero even
+with no network. What the comparison shows is that the worker adds nothing:
+it reads lower than a real socket to the same machine. On hardware that draws
+60 frames a second both figures should be well under these; that has not been
+measured.
+
+| | |
+|---|---|
+| A new world, as bytes | 208 kB |
+| Copying it out to save | 0.3 ms (median of 20) |
+| The site, without source maps | 3.7 MB in 44 files |
+| The worker's code | 0.84 MB of JavaScript and 0.69 MB of WebAssembly |
+| The client built for a server | 1,327.90 kB (405.41 kB gzipped), up 2.29 kB from 1,325.61 kB |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `pnpm check` | typecheck and lint clean; 1,021 tests in 57 files: 754 before this work, 64 new, and the server's 203 run a second time on the WebAssembly store |
+| `pnpm play:solo` | 41 of 41 on the final code here, and passed on GitHub's runner (CI run 64; the session took 1 minute 40 seconds there) |
+| `pnpm play:new` | 14 of 14 |
+| `pnpm play:late` | 29 of 29 |
+| `pnpm verify` | passed: two browser clients on one server |
+| `pnpm verify:authority` | 6 of 6 |
+| `pnpm verify:persistence` | 6 of 6 |
+| `pnpm verify:travel` | 6 of 6 |
+| `pnpm verify:trade` | 8 of 8 |
+| `pnpm verify:yard` | 24 of 24 |
+| `pnpm verify:bourse` | 17 of 17 |
+| `pnpm verify:convoy` | 25 of 25 |
+| `pnpm verify:standing` | 11 of 11 |
+| `pnpm verify:mining` | 21 of 21 |
+| `pnpm verify:boarding` | 26 of 26 |
+| `pnpm verify:loss` | 16 of 16 |
+| `pnpm verify:orders` | 24 of 24 on three runs made alone. 18 of 24 on the one run in the sequence, made while a browser session was using the same machine: see known issues |
+| `pnpm verify:range` | 16 of 16 |
+| `pnpm verify:admin` | 13 of 13 |
+| `pnpm verify:seizure` | 17 of 17 |
+| `pnpm sim` | worst p99 server tick 0.62 ms against a 4 ms budget; no tick over 33 ms; every client stayed matched |
+| `pnpm shots -- --only title,settings,register,register-phrase,register-refused,boot-unreachable,staple,port-hub,admin` | 9 of 9 captured. The title, Settings, the Register and the boot screen were looked at and are unchanged against a server |
+| `pnpm build` | client 1,327.90 kB (405.41 kB gzipped); server builds |
+| `pnpm build:solo` | builds here and in CI |
+| The Pages workflow's layout step | run by hand for both cases: with a server URL and without |
+| CI on GitHub | run 64 green on all six jobs, the new single-player job among them |
+
+Not run again for this work: the full `pnpm shots` sweep of 47 screens and
+`pnpm arena`. Neither is touched by it. The only change to a screen of the
+game played against a server is the Register's notice line, which shows only
+to a device the server does not recognise. The Register without it is among
+the captures above and is unchanged; the line itself was captured from the
+single-player build and looked at.
+
+### Known issues
+
+- **Nothing here has been played by a person, or in Firefox or Safari.**
+  Every check ran in headless Chromium. The APIs used (module workers,
+  WebAssembly, IndexedDB, Web Locks) are in all three current browsers, but
+  that is their documentation and not a run.
+- **The world stops when the tab closes.** A real server's economy keeps
+  moving overnight; this one resumes where it was. Prices drift only while it
+  is open.
+- **Nothing that takes two captains can be tried**: trades between captains,
+  convoys, shared commissions.
+- **The whole database is rewritten to storage on every save.** With a hull
+  in the sky that is about every two seconds, 208 kB at a time for a new
+  world. It grows with the ledger. Fine for testing sessions; a world played
+  for months would want the save made incremental (`docs/DESIGN.md`, the
+  sql.js decision).
+- **A hard close can lose what was not yet saved.** The window is about 150
+  ms after a transaction plus the time the browser takes to store it, and up
+  to two seconds of flight path. The hook that starts the save has a unit
+  test; how long the browser then takes to store it has not been measured.
+- **The browser may clear the world** when the device is short of space. The
+  page asks for persistent storage, which a browser can decline without
+  saying so.
+- **The published page includes the server's code**, minified, with source
+  maps. The repository is public, so nothing is shown that is not already
+  readable, and there are no secrets in it.
+- **`?marks=` only applies when a captain is first entered**, and `?speed=`
+  applies to the visit it is on, not to the kept world.
+- **The Pages workflow has not run.** It needs the branch on `main` and Pages
+  turned on. Its layout step was run locally for both cases, with and without
+  a server URL.
+- **`pnpm verify:orders` is sensitive to a busy machine.** It failed 18 of 24
+  once, when it ran at the same moment as a browser session rendering in
+  software on every core, and passed 24 of 24 on three runs alone. Its world
+  runs sixty times faster than the clock, so a server starved for a second
+  sees a simulated minute go by in one step, and the short it opens close to
+  its margin is closed out before the harness has looked at it. Nothing in
+  the order or exchange code changed in this work beyond an import path. It
+  is the harness that needs a clock it controls; until then, run it alone.
+- **`pnpm test` takes about twice as long** (31 s here, was 16 s), because
+  the server's tests run on both database drivers.
+- **Under a content security policy without `unsafe-eval` the game does not
+  run**, in either build: PixiJS generates code at run time and SQLite is
+  WebAssembly. GitHub Pages sends no such policy. A host that does would need
+  PixiJS's `unsafe-eval` module and a non-WebAssembly SQLite, neither of which
+  is here.

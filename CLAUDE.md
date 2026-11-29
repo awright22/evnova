@@ -1,6 +1,6 @@
 # Marque
 
-A persistent multiplayer space trading and combat game for a small private group. TypeScript monorepo: a static web client, an authoritative game server, and the simulation code they share. Every milestone in the spec is built, and a rendering pass and a deep pass over interface, graphics and mechanics have followed. `docs/PROGRESS.md` says what state the game is in and what is still open. Work now comes from the owner's requests.
+A persistent multiplayer space trading and combat game for a small private group. TypeScript monorepo: a static web client, an authoritative game server, and the simulation code they share. There is also a single-player build for testing, which runs that same server inside the browser. Every milestone in the spec is built, and a rendering pass and a deep pass over interface, graphics and mechanics have followed. `docs/PROGRESS.md` says what state the game is in and what is still open. Work now comes from the owner's requests.
 
 ## Ownership
 You are the owner and long-term maintainer of this codebase, and its design is up to you. That covers the code and its structure, the tools, the docs and this file. Improve what you touch, merge what is repeated, and fix a problem you find beside your work instead of reporting it and leaving it.
@@ -22,6 +22,7 @@ Because the design is yours, account for everything you change. A change to how 
 - `packages/shared`: simulation, formulas, message types, content data and schemas.
 - `packages/server`: rooms, world services, persistence.
 - `packages/client`: rendering, interface, audio, input.
+- `packages/solo`: the single-player build. The server in a Web Worker, its database in the browser, and the link between the two. `docs/DESIGN.md` section 1 has the picture.
 - `tools/`: bot client, soak sim, combat arena, capture harness, end-to-end checks, scripted play sessions, performance capture.
 
 ## Starting or resuming
@@ -36,14 +37,16 @@ After a restart or a context compaction:
 - `pnpm test`: unit and invariant tests
 - `pnpm verify`, `pnpm verify:<area>`: end-to-end checks against a real server. The areas are the script names in `package.json`.
 - `pnpm play:new`, `pnpm play:late`: scripted sessions through the real client
+- `pnpm play:solo`: the single-player build, built and played from its static files with no server running
 - `pnpm sim`: headless bot soak with a written report
 - `pnpm arena`: seeded fights and lane arrivals through the game's own step, as a table
 - `pnpm shots`: screenshots and recorded sequences of every screen into `artifacts/shots/`
 - `pnpm build`: production client and server builds
+- `pnpm build:solo`: the single-player site, into `packages/solo/dist`
 
 Run servers as background processes and stop them when you are done with them, because a foreground server blocks the turn.
 
-How much to run depends on what changed. Run `pnpm check` after every change. Run the `verify` check for the area you touched, and `pnpm shots -- --only <screens>` for anything visible. Before calling a pass finished, run everything above and then look at the pictures, because a capture can pass while showing the wrong thing.
+How much to run depends on what changed. Run `pnpm check` after every change. Run the `verify` check for the area you touched, and `pnpm shots -- --only <screens>` for anything visible. Run `pnpm play:solo` after a change to `packages/solo`, to what the server imports, or to how the client signs in, connects or keeps things on the device. Before calling a pass finished, run everything above and then look at the pictures, because a capture can pass while showing the wrong thing.
 
 ## Architecture rules
 - The server is authoritative. Clients send inputs and intents, never state or results.
@@ -53,6 +56,8 @@ How much to run depends on what changed. Run `pnpm check` after every change. Ru
 - Every economic action is one database transaction. It fully applies or it doesn't happen, and a refused action moves nothing.
 - The server validates every client message for type, range and state (landed, in range, can afford, owns it) and rejects with a typed reason.
 - Ships are always module grids. Player ships, the starter ship and NPC ships share one blueprint format and one stat derivation.
+- The server also runs in a browser, in the single-player build, so three things hold for everything outside `packages/server/src/main.ts`, `server.ts`, `db/index.ts` and `world/open.ts`. It reaches the database through `Store` (`db/store.ts`), never through the driver. It reads settings from `config.ts`, never from `process.env`. And it imports no Node module that `packages/solo/vite.config.ts` has no stand-in for: that build fails on one, which is what `pnpm build:solo` in CI is for. `pnpm test` runs the server's tests a second time on the browser's database driver, so a query that only one driver accepts fails there.
+- The client keeps a captain on the device under names from `packages/client/src/storage.ts`, which differ between the real game and the single-player build because the two can share an address. A new thing kept about a captain gets a name in each set. Tools read the names from that file.
 
 ## Libraries
 - Use current stable releases. Colyseus, PixiJS and Drizzle have all shipped versions that may be newer than your training data, so read the current docs before first use. When an API doesn't behave as expected, read the installed package's source: what the code does outranks what you remember.

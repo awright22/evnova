@@ -9,6 +9,8 @@
 
 import { useCallback, useState } from 'react';
 
+import { soloWorld } from '../solo.ts';
+
 import { recover, saveAccount, signUp, type NewAccount, type StoredAccount } from './account.ts';
 import './register.css';
 
@@ -29,6 +31,8 @@ export function Register({ httpBase, notice, onSignedIn }: RegisterProps): React
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const [issued, setIssued] = useState<NewAccount | undefined>(undefined);
+  /** Whether this world can ask for an invite code at all. A server's can. */
+  const invited = soloWorld() === undefined;
 
   const submit = useCallback(
     (event: React.FormEvent) => {
@@ -137,7 +141,12 @@ export function Register({ httpBase, notice, onSignedIn }: RegisterProps): React
             />
           </label>
 
-          {tab === 'open' ? (
+          {/*
+            No invite field in the single-player build: its world has no code
+            and nobody runs it to hand one out, so the field would only be a
+            question with no answer.
+          */}
+          {tab === 'open' && invited && (
             <label className="register__field">
               <span className="label">Invite code</span>
               <input
@@ -149,7 +158,9 @@ export function Register({ httpBase, notice, onSignedIn }: RegisterProps): React
               />
               <span className="micro">Shared by whoever runs this server.</span>
             </label>
-          ) : (
+          )}
+
+          {tab === 'recover' && (
             <label className="register__field">
               <span className="label">Recovery phrase</span>
               <input

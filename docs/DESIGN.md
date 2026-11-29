@@ -45,15 +45,65 @@ move overnight and NPC freight redistribute goods.
 | `packages/shared` | Simulation, formulas, message types, content data and schemas. Deterministic, imported by both sides. |
 | `packages/server` | Rooms, world services, persistence. Authoritative. |
 | `packages/client` | Rendering, interface, audio, input. |
+| `packages/solo` | The single-player build: the server in a Web Worker, its database in the browser, and the link between page and worker. |
 | `tools/bot` | Headless client over the real protocol. |
 | `tools/soak` | Accelerated soak run with a written report. |
 | `tools/shots` | Scripted browser capture of every screen. |
 | `tools/perf` | Frame-time percentiles for the reference scene. |
+| `tools/play` | Scripted sessions through the real interface: a new player, a late game, and the single-player build with no server. |
 
 `shared` is consumed as TypeScript source through its `exports` map, so there is
 no build-order dependency: Vite bundles it for the client, esbuild bundles it
 into the server, and `tsx`/Vitest load it directly. One source of truth, no
 stale `dist`.
+
+### The single-player build
+
+A third deployable, for testing without a server: the same client and the same
+server, both in the browser. `pnpm build:solo` writes static files to
+`packages/solo/dist`.
+
+```
+┌──────────────────────────── one browser tab ────────────────────────────┐
+│                                                                          │
+│  Page                               Web Worker                           │
+│  ┌──────────────────────────┐       ┌────────────────────────────────┐   │
+│  │ The client, unchanged    │       │ The game server, unchanged     │   │
+│  │                          │       │  rooms, routes, world service  │   │
+│  │ fetch / WebSocket        │       │                                │   │
+│  │ to ws://solo.invalid     │       │ SQLite as WebAssembly (sql.js) │   │
+│  └───────────┬──────────────┘       │  in memory                     │   │
+│              │ caught on the page   └──────────┬─────────────────────┘   │
+│              └──── postMessage ────────────────┘                         │
+│                                                │ whole database, as bytes │
+│                                         IndexedDB (kept between visits)  │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+The client is built to talk to an address that cannot exist
+(`ws://solo.invalid`). On the page, `fetch` and `WebSocket` are replaced for
+that one host with versions that post the request to the worker
+(`packages/solo/src/page.ts`). In the worker, the server's rooms are joined
+through `connectClientToRoom` with a client object that sends bytes back over
+`postMessage` instead of a socket (`loopback.ts`, `host.ts`). Nothing in the
+client or the rooms is different: the same join, messages, prediction and
+validation, with the network taken out from under them.
+
+The server's database is the same `Store` interface on sql.js
+(`packages/solo/src/sqlite.ts`). The worker writes the whole database to
+IndexedDB about 150 ms after each committed transaction and checks every two
+seconds for anything else, and reads it back when the page is next opened.
+
+What differs from a real server, on purpose:
+
+| | Against a server | Single-player build |
+|---|---|---|
+| Other captains | Up to the group | None. NPC traffic only |
+| The world when nobody is playing | Keeps running | Stopped. It resumes where it was |
+| Admin rights | Callsigns in `ADMIN_CALLSIGNS` | Every captain (`*`) |
+| Invite code | Set by the owner | None |
+| Daily snapshots | Written to disk | None. The browser's storage is the only copy |
+| A second tab | A second connection | Refused: two would save over each other |
 
 ### The authority rule
 
@@ -1181,4 +1231,144 @@ platform.claude.com). What changed, and why:
   rewritten; the rule applies from here on.
 - The subagent rule now leads with cost and allows an independent read of
   finished work, which is what found the deep pass's fourteen findings.
+
+### The single-player build, 2026-11-29
+
+The owner asked for a single-player version for testing that could be put on
+GitHub Pages. Spec section 16 lists the non-goals and a build without a server
+is not among them; the game's design is unchanged.
+
+**2026-11-29. Single-player is the real server in a Web Worker, not a second implementation.**
+The alternatives were a mock server in the client, or a second, simpler
+simulation. Either would test something other than the game. Running the
+server's own rooms means a tester sees the same validation, the same economy
+and the same NPCs, and a bug found there is a bug in the game. A worker and
+not the page's own thread, because the server steps on a timer and the client
+draws on the same clock: in one thread each would hold the other up. Measured
+on this machine in headless Chromium: the server holds 30 steps a second
+against 30 asked, at 0.12 ms a step on average.
+
+**2026-11-29. The link replaces `fetch` and `WebSocket` for one host, and the client is not told.**
+The alternative was to give the client a second kind of connection. Then the
+single-player build would exercise a code path the real game does not use.
+The host is `solo.invalid`: the `.invalid` top-level domain is reserved and
+can never resolve, so if the replacement were ever missing the client would
+fail to connect and say so, instead of reaching some real machine.
+
+**2026-11-29. The rooms are joined without the library's `Server` class.**
+`Server` binds a port and loads a network transport. The pieces under it are
+public and are used directly: the matchmaker, the room definitions, the HTTP
+router's `handler(Request)`, and `connectClientToRoom`. Two deep imports from
+`@colyseus/core` are needed (`Transport`, `router/default_routes`); both are
+covered by the package's `./*` export.
+
+**2026-11-29. The database is sql.js, saved whole to IndexedDB.**
+The alternative was SQLite's official WebAssembly build on the browser's
+private file system, which writes pages in place instead of the whole file.
+It has no Drizzle driver with the synchronous API the server is written
+against, so it would have meant writing one. sql.js has that driver. A new
+world is 208 kB and copying it out takes 0.3 ms, so writing the whole thing
+on each save is affordable at this size. If a long-played world grows to many
+megabytes this is the decision to revisit.
+
+**2026-11-29. The server's tests run twice, the second time on the WebAssembly store.**
+A second vitest project aliases the server's `db/index.ts` to the sql.js
+store and runs the server's 203 tests again. The two drivers are then kept
+alike by the tests that already describe what the server does with its
+database, and not by a separate list of cases that could fall behind. The
+native driver is aliased to a module that throws in that run, so no test can
+pass there on the wrong driver. `pnpm test` takes about 31 s, up from 16 s.
+
+**2026-11-29. Node modules the server needs are replaced one by one, and anything else fails the build.**
+The server and the Colyseus core import `crypto`, `fs`, `path`, `os`, `url`,
+`http`, `events` and `buffer`. Each has a named stand-in
+(`packages/solo/src/node/`, or the `events` and `buffer` packages). A bundler's
+usual answer is to swap every Node module for an empty object, which builds
+and then fails in play. The single-player build's config refuses any Node-only
+import that is not on its list. The crypto stand-in is tested against Node's
+own, including scrypt at the server's work factor, so a recovery phrase hashes
+the same either way.
+
+**2026-11-29. The server reads its settings from `globalThis.MARQUE_SETTINGS` when that exists.**
+A browser has no process environment, and Vite replaces `process.env` with an
+empty object in everything it bundles. Overriding that replacement would also
+change it for the client's dependencies on the page. A named global, set by
+the worker before the server's modules load, changes nothing for anything
+else. On a machine the global is absent and the environment is read as before.
+
+**2026-11-29. In the worker, a timer handle has `unref`.**
+The Colyseus matchmaker calls `unref()` on an interval, which in Node is an
+object and in a browser is a number. `Number.prototype` gains `unref`, `ref`
+and `hasRef` in the worker only, doing nothing. The alternative was to wrap
+every timer the worker makes in an object for the sake of one call.
+
+**2026-11-29. A captain is kept under different storage names in each kind of world.**
+The single-player build is published in a folder beside the client for the
+real game, and a browser's storage belongs to the address, not the folder.
+Under shared names, the single-player build forgetting its captain would
+erase the device token a player holds on the real server. There are three
+sets of names (`packages/client/src/storage.ts`): a server's captain, the
+kept single-player world's, and one for a world that is not being kept.
+Settings are shared, because they are about the device.
+
+**2026-11-29. The single-player Register does not ask for an invite code.**
+Its world has none and nobody runs it to hand one out. The field is left out
+when the client knows its world is the one in the browser. Against a server
+the Register is as it was.
+
+**2026-11-29. A world that is new has no captain on the device.**
+When the single-player world comes up new (first visit, started over, or
+cleared by the browser), the client forgets the captain, ticket and notes it
+holds for that world before the title offers to take them back. One rule, in
+the shell, instead of each path that makes a new world remembering to do it.
+
+**2026-11-29. A device the server does not recognise is sent to the Register.**
+This changes the game played against a server too. A join refused as
+`bad-token` used to end on the "Refused" screen, which has no button, and a
+reload led back to it. A captain whose account had been moved to another
+device, or whose server had been reset, could not get in without clearing the
+browser's storage by hand. They are now shown the Register with a line saying
+why. The stored account is left until a new one replaces it.
+
+**2026-11-29. Two tabs do not share a world, and a world can be run unkept.**
+Two tabs would be two servers loading one saved world and writing over each
+other. The worker takes a Web Lock, and a second tab is told the world is
+open elsewhere. `?keep=off` in the address makes a throwaway world that reads
+and writes nothing, needs no lock, and leaves the kept world as it was. A
+browser that gives the page no storage gets the same unkept world and is told
+so, instead of being refused.
+
+**2026-11-29. A world that cannot start says which of three things is wrong.**
+`open-elsewhere`: another tab has it, and the screen offers a reload.
+`unsupported`: the browser or the frame the page is in will not start the
+worker or will not run WebAssembly, and the screen offers nothing, because no
+control on the page can change that. `broken`: anything else, usually a kept
+world this build cannot read, and the screen offers to start a new one. They
+are separate because the remedies are, and offering to throw a world away
+when the browser is the problem would cost a tester their world for nothing.
+Measured by serving the build under a content security policy with no
+`unsafe-eval`: the world reports `unsupported`. The flight view also needs
+`unsafe-eval` under such a policy, because PixiJS generates code at run time;
+that is true of the client in every build and is not changed here.
+
+**2026-11-29. The world is saved shortly after every committed transaction.**
+The store calls back when an outermost transaction commits, and the worker
+writes the database 150 ms later, once for any burst. Every economic action
+is one transaction, so what a tester just did survives an immediate reload.
+A check every two seconds stays, for writes made outside a transaction. The
+first version had only that check, which left up to two seconds in which a
+purchase could be lost to a reload.
+
+**2026-11-29. Pages publishes the single-player build at `solo/`, always, and the full client at the root only when it has a server.**
+The deploy workflow used to fail when `MARQUE_SERVER_URL` was unset. It now
+publishes the single-player build regardless, with the root sending visitors
+to it until the variable is set. `solo/` keeps the same address before and
+after the real server exists.
+
+**2026-11-29. New dependencies, all in `packages/solo`.**
+`sql.js` (MIT): SQLite as WebAssembly. `@noble/hashes` (MIT): SHA-256 and
+scrypt that are synchronous, which the browser's own are not and the server's
+transactions need. `buffer` and `events` (MIT): the browser versions of the
+two Node modules the Colyseus core uses throughout. None is in the server or
+in the client built for a real server.
 
