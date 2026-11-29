@@ -22,7 +22,7 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import { content } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import { BourseRefused, type Exchange, type Fill } from './Exchange.ts';
 import type { Ledger } from './Ledger.ts';
 import type { Pilot } from './PilotStore.ts';

@@ -1,35 +1,20 @@
 /**
- * The database connection.
+ * The database connection, for the server as it runs on a machine.
  *
- * SQLite through Drizzle, opened once per process. Write-ahead logging is on
- * so a reader never blocks the simulation, and foreign keys are enforced so a
- * pilot row cannot outlive its account.
+ * SQLite through Drizzle and better-sqlite3, opened once per process.
+ * Write-ahead logging is on so a reader never blocks the simulation, and
+ * foreign keys are enforced so a pilot row cannot outlive its account.
  *
- * Economic actions are single transactions. `transaction()` here is the only
- * way they are written, so "it fully applies or it doesn't happen" is a
- * property of the code rather than a convention.
+ * What the rest of the server sees is `store.ts`.
  */
 
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 import Database from 'better-sqlite3';
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
 
-import { CURRENT_SCHEMA_VERSION, MIGRATIONS } from './schema.ts';
-import * as schema from './schema.ts';
-
-export type Db = BetterSQLite3Database<typeof schema>;
-
-export interface Store {
-  readonly db: Db;
-  readonly raw: Database.Database;
-  /** Run a function inside one transaction. It fully applies or it does not. */
-  transaction<T>(run: () => T): T;
-  /** Back the file up, keeping a fixed number of daily snapshots. */
-  snapshot(toPath: string): void;
-  close(): void;
-}
+import { migrate, schema, type Db, type RawDatabase, type RawStatement, type Store } from './store.ts';
 
 export function openStore(url: string): Store {
   const file = url === ':memory:' ? url : url.replace(/^file:/, '');
@@ -50,13 +35,18 @@ export function openStore(url: string): Store {
   // Fail fast rather than hanging the tick if something else holds the lock.
   raw.pragma('busy_timeout = 4000');
 
-  migrate(raw);
+  migrate(raw, (run) => raw.transaction(run)());
+
+  const changes = raw.prepare<[], { n: number }>('SELECT changes() AS n');
 
   return {
     db: drizzle(raw, { schema }),
     raw,
     transaction<T>(run: () => T): T {
       return raw.transaction(run)();
+    },
+    changed(): number {
+      return changes.get()?.n ?? 0;
     },
     snapshot(toPath: string): void {
       mkdirSync(dirname(toPath), { recursive: true });
@@ -69,44 +59,5 @@ export function openStore(url: string): Store {
   };
 }
 
-/**
- * Apply any migrations the file has not seen.
- *
- * The version lives in the database rather than in a filename, so a file that
- * has been copied between machines still knows what it is.
- */
-function migrate(raw: Database.Database): void {
-  raw.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
-
-  const row = raw.prepare<[], { value: string }>(`SELECT value FROM meta WHERE key = 'schema_version'`).get();
-  const current = row ? Number(row.value) : 0;
-
-  if (current > CURRENT_SCHEMA_VERSION) {
-    throw new Error(
-      `database is at schema version ${current}, but this build understands ${CURRENT_SCHEMA_VERSION}. ` +
-        'Run a newer build, or restore an older snapshot.',
-    );
-  }
-
-  const pending = MIGRATIONS.filter((m) => m.version > current);
-  if (pending.length === 0) return;
-
-  const apply = raw.transaction(() => {
-    for (const migration of pending) {
-      raw.exec(migration.up);
-      raw
-        .prepare(
-          `INSERT INTO meta (key, value) VALUES ('schema_version', ?)
-           ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
-        )
-        .run(String(migration.version));
-    }
-  });
-  apply();
-
-  console.log(
-    `database migrated from schema ${current} to ${pending[pending.length - 1]!.version}`,
-  );
-}
-
 export { schema };
+export type { Db, RawDatabase, RawStatement, Store };

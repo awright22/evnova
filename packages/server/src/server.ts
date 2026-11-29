@@ -7,31 +7,19 @@
 
 import { defineRoom, defineServer } from '@colyseus/core';
 
-import { world } from './world/World.ts';
+import { openWorld } from './world/open.ts';
 
 import { config } from './config.ts';
 import { routes } from './routes.ts';
-import {
-  SystemRoom,
-  refreshEveryBourse,
-  regrowEveryBelt,
-  scanEveryLane,
-} from './rooms/SystemRoom.ts';
+import { SystemRoom } from './rooms/SystemRoom.ts';
 import { RangeRoom } from './rooms/RangeRoom.ts';
+import { wireWorldToRooms } from './rooms/wiring.ts';
 
-// The Bourse moves on the world's own clock, not on a captain's action, so
-// the rooms are told when it has. Registered here because the World does not
-// know about rooms and the rooms do not know about each other.
-world().onBourseTick = (_dividends, book, paid) => {
-  refreshEveryBourse(book, paid);
-};
-
-// Patrols look at the traffic, and worked rock comes back, on the same
-// cadence the world moves on.
-world().onEconomyTick = (hours) => {
-  scanEveryLane();
-  regrowEveryBelt(hours);
-};
+// The world is opened before anything is defined that might ask for it: the
+// configured database, on the wall clock. Then its clock is connected to the
+// rooms.
+openWorld();
+wireWorldToRooms();
 
 export const server = defineServer({
   rooms: {

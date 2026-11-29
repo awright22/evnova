@@ -32,7 +32,7 @@ import {
 } from '@marque/shared';
 
 import { RAIDER_NAMES } from '../rooms/npc.ts';
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import type { Ledger } from './Ledger.ts';
 import type { Market } from './Market.ts';
 import type { Pilot } from './PilotStore.ts';

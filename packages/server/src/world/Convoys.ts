@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 
 /** Why a convoy intent was refused, in the protocol's own words. */
 export type ConvoyRefusal =
@@ -236,7 +236,7 @@ export class Convoys {
 
   /** Turn one down. */
   decline(accountId: string, fleetId: string): void {
-    const removed = this.store.db
+    this.store.db
       .delete(schema.fleetMembers)
       .where(
         and(
@@ -246,7 +246,7 @@ export class Convoys {
         ),
       )
       .run();
-    if (removed.changes === 0) throw new ConvoyRefused('not-invited');
+    if (this.store.changed() === 0) throw new ConvoyRefused('not-invited');
   }
 
   /**

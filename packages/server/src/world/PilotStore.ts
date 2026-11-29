@@ -14,7 +14,7 @@
 
 import { eq } from 'drizzle-orm';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 
 /** A captain as the simulation sees them. */
 export interface Pilot {

@@ -31,7 +31,7 @@ import {
   type Problem,
 } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import type { Exchange } from './Exchange.ts';
 import { InsufficientMarks, type Ledger } from './Ledger.ts';
 import { TradeRefused, type Market } from './Market.ts';
@@ -310,11 +310,11 @@ export class Yard {
   }
 
   deleteDesign(accountId: string, designId: string): void {
-    const removed = this.store.db
+    this.store.db
       .delete(schema.designs)
       .where(and(eq(schema.designs.id, designId), eq(schema.designs.accountId, accountId)))
       .run();
-    if (removed.changes === 0) throw new YardRefused('no-such-design');
+    if (this.store.changed() === 0) throw new YardRefused('no-such-design');
   }
 
   // --- Hulls --------------------------------------------------------------

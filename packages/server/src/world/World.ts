@@ -16,7 +16,7 @@ import { ECONOMY_INTERVAL_MS, content } from '@marque/shared';
 
 import { Accounts } from '../accounts.ts';
 import { config } from '../config.ts';
-import { openStore, type Store } from '../db/index.ts';
+import type { Store } from '../db/store.ts';
 import { ChatLog } from './ChatLog.ts';
 import { Exchange } from './Exchange.ts';
 import { Commissions } from './Commissions.ts';
@@ -102,11 +102,16 @@ export class World {
   /** Called after the economy moves, for work the rooms own. */
   onEconomyTick: ((hours: number) => void) | undefined;
 
+  /**
+   * `store` is the database, already open. Which kind is the caller's
+   * business: a file on a machine for the server (`open.ts`), SQLite in a
+   * browser for the single-player build. Nothing in the world can tell.
+   */
   constructor(
-    readonly clock: WorldClock = SYSTEM_CLOCK,
-    databaseUrl: string = config.databaseUrl,
+    readonly clock: WorldClock,
+    store: Store,
   ) {
-    this.store = openStore(databaseUrl);
+    this.store = store;
     this.accounts = new Accounts(this.store);
     this.pilots = new PilotStore(this.store);
     this.ledger = new Ledger(this.store);
@@ -291,11 +296,16 @@ export class World {
   }
 }
 
-/** The world, created once per process. */
+/** The world, one per process, put there by whichever entry point started it. */
 let instance: World | undefined;
 
 export function world(): World {
-  instance ??= new World();
+  if (!instance) {
+    throw new Error(
+      'no world has been opened. The server opens one in `world/open.ts`; ' +
+        'anything else that needs one calls `setWorld` first.',
+    );
+  }
   return instance;
 }
 

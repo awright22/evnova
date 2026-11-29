@@ -26,7 +26,7 @@ import {
   type Standings as StandingSet,
 } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 
 export class Standings {
   private readonly cache = new Map<string, StandingSet>();

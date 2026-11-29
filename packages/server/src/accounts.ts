@@ -17,7 +17,7 @@ import { eq } from 'drizzle-orm';
 import { EMPTY_LOADOUT, content, deriveStats, placeAll } from '@marque/shared';
 
 import { config } from './config.ts';
-import { schema, type Store } from './db/index.ts';
+import { schema, type Store } from './db/store.ts';
 
 /**
  * What a captain opens with: the draught from content, and tanks filled to
@@ -120,7 +120,7 @@ export class Accounts {
 
     const opening = openingKit();
     const id = randomBytes(16).toString('hex');
-    const deviceToken = randomBytes(32).toString('base64url');
+    const deviceToken = base64url(randomBytes(32));
     const recoveryPhrase = makeRecoveryPhrase();
     const recoverySalt = randomBytes(16).toString('hex');
     const now = Date.now();
@@ -234,7 +234,7 @@ export class Accounts {
     const offered = hashPhrase(normalisePhrase(options.recoveryPhrase), row.recoverySalt);
     if (!constantTimeEquals(offered, row.recoveryHash)) throw new AuthError('bad-recovery');
 
-    const deviceToken = randomBytes(32).toString('base64url');
+    const deviceToken = base64url(randomBytes(32));
     const recoveryPhrase = makeRecoveryPhrase();
     const recoverySalt = randomBytes(16).toString('hex');
 
@@ -294,6 +294,17 @@ function makeRecoveryPhrase(): string {
 /** Accept a phrase however it was typed back. */
 export function normalisePhrase(raw: string): string {
   return typeof raw === 'string' ? raw.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ') : '';
+}
+
+/**
+ * Bytes as URL-safe base64 with no padding.
+ *
+ * Spelled out instead of asking the buffer for its `base64url` encoding,
+ * which the browser's stand-in for a Node buffer does not have: the
+ * single-player build runs this file in a browser.
+ */
+function base64url(bytes: Buffer): string {
+  return bytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function hashToken(token: string): string {

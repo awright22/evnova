@@ -35,7 +35,7 @@ import {
   type Stockpile,
 } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import type { Exchange } from './Exchange.ts';
 import type { Standings } from './Standings.ts';
 import { InsufficientMarks, type Ledger } from './Ledger.ts';

@@ -11,7 +11,7 @@
 
 import { eq, sql } from 'drizzle-orm';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import type { LedgerCategory } from '@marque/shared';
 import type { Pilot } from './PilotStore.ts';
 

@@ -19,7 +19,7 @@ import { and, eq, or } from 'drizzle-orm';
 
 import { content, type Placement } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import type { Ledger } from './Ledger.ts';
 import type { Market } from './Market.ts';
 import type { Yard } from './Yard.ts';
@@ -308,12 +308,12 @@ export class Trades {
     const mine = offer.fromId === accountId;
     if (!mine && offer.toId !== accountId) throw new OfferRefused('no-such-offer');
 
-    const closed = this.store.db
+    this.store.db
       .update(schema.trades)
       .set({ state: mine ? 'withdrawn' : 'declined', closedAt: now })
       .where(and(eq(schema.trades.id, offerId), eq(schema.trades.state, 'offered')))
       .run();
-    if (closed.changes === 0) throw new OfferRefused('no-such-offer');
+    if (this.store.changed() === 0) throw new OfferRefused('no-such-offer');
     return offer;
   }
 
@@ -339,7 +339,7 @@ export class Trades {
    * captain who has left the berth is not having it any more.
    */
   closeAllFor(accountId: string, now: number): number {
-    const closed = this.store.db
+    this.store.db
       .update(schema.trades)
       .set({ state: 'lapsed', closedAt: now })
       .where(
@@ -349,7 +349,7 @@ export class Trades {
         ),
       )
       .run();
-    return closed.changes;
+    return this.store.changed();
   }
 
   /** One offer, named and priced the way a screen needs it. */

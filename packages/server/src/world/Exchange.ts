@@ -40,7 +40,7 @@ import {
   type Pool,
 } from '@marque/shared';
 
-import { schema, type Store } from '../db/index.ts';
+import { schema, type Store } from '../db/store.ts';
 import { InsufficientMarks, type Ledger } from './Ledger.ts';
 import type { Pilot } from './PilotStore.ts';
 
