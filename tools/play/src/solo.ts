@@ -448,33 +448,55 @@ async function whatIsUp(page: Playwright.Page): Promise<string> {
  * that failed on a slow one would be a finding about the machine. So the line
  * ends with what the machine is, as the page sees it: the server in the
  * worker shares its processors with the client's drawing.
+ *
+ * The rate is steps over time, and both come from the server: its count and
+ * its own clock, read together. This used to time the two readings in the
+ * page, when each answer was heard. A page that is busy drawing hears an
+ * answer late, and one answer heard later than the other stretches or
+ * shortens the time between them, so the room's rate read as the page's
+ * delay made it: 28.9 for a room at 30.0 with the page six times slower, and
+ * 31.4 for one at 30.4 on a loaded machine. What the page's clock makes of
+ * the same two readings is printed beside the server's when they disagree,
+ * because the figures in the docs from before this were measured that way.
  */
 async function reportStepRate(page: Playwright.Page): Promise<void> {
   interface Reading {
-    readonly at: number;
+    /** The server's clock when it counted, or nothing from a server that does not say. */
+    readonly atMs: number | undefined;
+    /** This page's clock when it heard. */
+    readonly heardAtMs: number;
     readonly steps: number;
+    readonly samples: number;
     readonly meanMs: number;
     readonly p99Ms: number;
+    readonly longestGapMs: number | undefined;
   }
   const read = (): Promise<Reading | undefined> =>
     page.evaluate(async (host) => {
       const answer = await fetch(`http://${host}/metrics`);
       const report = (await answer.json()) as {
-        perRoom?: { clients: number; tick: { steps: number; meanMs: number; p99Ms: number } }[];
+        perRoom?: {
+          clients: number;
+          tick: { steps: number; samples: number; meanMs: number; p99Ms: number; atMs?: number; longestGapMs?: number };
+        }[];
       };
       const room = report.perRoom?.find((entry) => entry.clients > 0);
       if (!room) return undefined;
       return {
-        at: performance.now(),
+        atMs: room.tick.atMs,
+        heardAtMs: performance.now(),
         steps: room.tick.steps,
+        samples: room.tick.samples,
         meanMs: room.tick.meanMs,
         p99Ms: room.tick.p99Ms,
+        longestGapMs: room.tick.longestGapMs,
       };
     }, SOLO_HOST);
 
+  const name = 'the server in the worker is stepping the sky';
   const first = await read();
   if (!first) {
-    record('the server in the worker is stepping the sky', false, 'no room with a captain in it was reported');
+    record(name, false, 'no room with a captain in it was reported');
     return;
   }
   // Until the room has stepped enough more times to make a rate of it. Waited
@@ -486,15 +508,30 @@ async function reportStepRate(page: Playwright.Page): Promise<void> {
     last = (await read()) ?? last;
   }
 
+  if (first.atMs === undefined || last.atMs === undefined || last.longestGapMs === undefined) {
+    record(
+      name,
+      false,
+      'the server\'s metrics carry no clock of their own, so its rate cannot be told from this page\'s delay in hearing it',
+    );
+    return;
+  }
+
   const steps = last.steps - first.steps;
-  const seconds = (last.at - first.at) / 1000;
+  const seconds = (last.atMs - first.atMs) / 1000;
   const rate = seconds > 0 ? steps / seconds : 0;
+  const heardSeconds = (last.heardAtMs - first.heardAtMs) / 1000;
+  const heardRate = heardSeconds > 0 ? steps / heardSeconds : 0;
   const machine = await machineSeen(page);
   record(
-    'the server in the worker is stepping the sky',
+    name,
     steps > 0,
-    `${rate.toFixed(1)} steps a second against ${TICK_RATE} asked, ` +
-      `${last.meanMs} ms a step on average, ${last.p99Ms} ms at the 99th percentile, ` +
+    `${rate.toFixed(1)} steps a second against ${TICK_RATE} asked, over ${seconds.toFixed(1)} s by the server's own clock` +
+      (Math.abs(heardRate - rate) >= 0.5
+        ? ` (${heardRate.toFixed(1)} by this page's clock, which also counts how long each answer took to be heard)`
+        : '') +
+      `; ${last.meanMs} ms a step on average, ${last.p99Ms} ms at the 99th percentile; ` +
+      `the longest it went between two steps, of its last ${last.samples}, ${Math.round(last.longestGapMs)} ms; ` +
       `on ${describeMachine(machine)}`,
   );
 }

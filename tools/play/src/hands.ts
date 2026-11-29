@@ -33,9 +33,10 @@ export interface Hands {
    * Ask the nearest berth to take her in, and say whether anything was pressed.
    *
    * A key is always there to press. A button on the glass is not: it goes
-   * with the sky, so in the moment between the hull coming alongside and the
-   * berth's own screen coming up there is nothing to press, and that is not
-   * a fault.
+   * with the sky, so once the hull is alongside there is nothing to press,
+   * and that is not a fault. `takeHerIn` does not ask for a press unless the
+   * sky is up, because a key pressed at a berth used to be counted as a
+   * second request to land; this is the same guard from the other side.
    */
   berth(page: Playwright.Page): Promise<boolean>;
   /** Open the chart from the sky. */

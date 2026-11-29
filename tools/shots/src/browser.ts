@@ -23,13 +23,6 @@ export function findChromium(): string | undefined {
 }
 
 /**
- * Launch flags.
- *
- * `--no-sandbox` is required in containers. The GPU flags keep rendering
- * deterministic across machines so a capture diff reflects a real change rather
- * than a different driver.
- */
-/**
  * A phone held sideways, as a browser context.
  *
  * The viewport is what a current iPhone gives a page in its browser with the
@@ -47,6 +40,16 @@ export const PHONE = {
   isMobile: true,
 } as const;
 
+/**
+ * Launch flags.
+ *
+ * `--no-sandbox` is required in containers. The colour and text flags keep
+ * rendering the same across machines, so a capture diff reflects a real
+ * change rather than a different display or set of fonts. Nothing here
+ * chooses what draws WebGL: without a graphics card Chromium falls back to a
+ * rasteriser on the processors by itself, and `machineSeen` in
+ * `@marque/harness/machine` says which it was.
+ */
 export const LAUNCH_ARGS = [
   '--no-sandbox',
   '--disable-dev-shm-usage',
