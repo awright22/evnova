@@ -9,7 +9,8 @@
   "dependencies": {
     "@marque/harness": "workspace:*",
     "@marque/shared": "workspace:*",
-    "@marque/shots": "workspace:*"
+    "@marque/shots": "workspace:*",
+    "@marque/solo": "workspace:*"
   },
   "devDependencies": {
     "playwright": "1.63.0"

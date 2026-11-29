@@ -65,8 +65,29 @@ export interface SoloOptions {
   readonly startingMarks?: number;
   /** How much faster than the clock the economy runs. */
   readonly timeScale?: number;
-  /** Start from an empty world, discarding the saved one. */
-  readonly fresh?: boolean;
+}
+
+/**
+ * Why the world could not be started.
+ *
+ * `open-elsewhere`: another tab already has this browser's world open. Two
+ * servers saving over one another would each undo the other's progress, so
+ * the second one does not start.
+ *
+ * `broken`: anything else, with the error's text. The usual cause is a saved
+ * world this build cannot read, which starting a new world gets past.
+ */
+export type SoloFailure = 'open-elsewhere' | 'broken';
+
+/** The world could not be started, and why. */
+export class SoloError extends Error {
+  constructor(
+    readonly reason: SoloFailure,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'SoloError';
+  }
 }
 
 // --- Messages between the page and the worker --------------------------------
@@ -82,9 +103,11 @@ export type ToWorker =
 
 export type FromWorker =
   | { readonly kind: 'ready'; readonly restored: boolean }
-  | { readonly kind: 'failed'; readonly message: string }
+  | { readonly kind: 'failed'; readonly reason: SoloFailure; readonly message: string }
   | { readonly kind: 'http'; readonly id: number; readonly response: LinkResponse }
   | { readonly kind: 'opened'; readonly socket: number }
   | { readonly kind: 'data'; readonly socket: number; readonly data: ArrayBuffer }
   | { readonly kind: 'closed'; readonly socket: number; readonly code: number; readonly reason: string }
-  | { readonly kind: 'done'; readonly id: number; readonly error?: string };
+  | { readonly kind: 'done'; readonly id: number; readonly error?: string }
+  /** The world has just been written to the browser's storage, whoever asked. */
+  | { readonly kind: 'kept' };
