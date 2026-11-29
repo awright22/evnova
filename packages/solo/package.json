@@ -1,0 +1,29 @@
+{
+  "name": "@marque/solo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./protocol": "./src/protocol.ts",
+    "./page": "./src/page.ts",
+    "./host": "./src/host.ts",
+    "./worker": "./src/worker/main.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.18.29",
+    "@marque/server": "workspace:*",
+    "@marque/shared": "workspace:*",
+    "@noble/hashes": "^2.4.0",
+    "buffer": "^6.0.3",
+    "drizzle-orm": "^0.45.4",
+    "events": "^3.3.0",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@types/sql.js": "^1.16.1"
+  }
+}
