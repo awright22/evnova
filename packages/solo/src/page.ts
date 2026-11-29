@@ -30,11 +30,17 @@ export function isSolo(url: string | URL): boolean {
   }
 }
 
+/** The address a `fetch` was asked for, whichever of its three forms it came in. */
+function addressOf(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
 /** A `fetch` that asks the link. Covers what the client and the SDK send. */
 export function soloFetch(link: SoloLink): typeof fetch {
   return async (input, init) => {
     const request = input instanceof Request ? input : undefined;
-    const url = request ? request.url : String(input);
+    const url = addressOf(input);
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
 
     const headers: Record<string, string> = {};
@@ -167,12 +173,11 @@ export function soloWebSocket(link: SoloLink): new (url: string | URL) => WebSoc
 export function installSolo(link: SoloLink, scope: typeof globalThis = globalThis): void {
   const realFetch = scope.fetch?.bind(scope);
   const viaLink = soloFetch(link);
-  scope.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (isSolo(url)) return viaLink(input, init);
+  scope.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (isSolo(addressOf(input))) return viaLink(input, init);
     if (!realFetch) throw new Error('there is no fetch here for anything but the single-player server');
     return realFetch(input, init);
-  }) as typeof fetch;
+  };
 
   const RealSocket = scope.WebSocket;
   const Solo = soloWebSocket(link);

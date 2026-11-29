@@ -33,8 +33,8 @@ let deviceToken = '';
 
 /** Wait for something the server will report, and say what was seen if it never is. */
 async function until(what: string, ready: () => boolean, timeoutMs = 10_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
     if (ready()) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
