@@ -1321,7 +1321,11 @@ export class Scene {
 
   /** Let go of hulls that are no longer in the sky, marking where a lane took one. */
   private forget(present: readonly ShipFrame[]): void {
-    if (this.sightings.size === present.length) return;
+    // Not on the count alone: one hull leaving as another arrives leaves the
+    // count where it was.
+    if (this.sightings.size === present.length && present.every((frame) => this.sightings.has(frame.id))) {
+      return;
+    }
     const here = new Set(present.map((frame) => frame.id));
     for (const [id, sighting] of this.sightings) {
       if (here.has(id)) continue;

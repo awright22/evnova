@@ -497,6 +497,8 @@ export const Tuning = z.object({
     strayDamage: z.number().nonnegative(),
     /** And the seconds it has to fall within to be one. */
     strayWindowSeconds: z.number().positive(),
+    /** How long a captain has to settle a seizure's composition before being posted. */
+    seizureGraceSeconds: z.number().nonnegative(),
     /** Security levels whose berths turn a posted captain away. */
     postedRefusedIn: z.array(SecurityLevel),
     weightBySecurity: z.object({

@@ -199,7 +199,52 @@ async function play(session: Awaited<ReturnType<typeof openSession>>): Promise<v
   book.record('saved draughts are listed', /third dividend/i.test(yard));
   book.record('no figure in the Yard is undefined', !/undefined|NaN/.test(yard));
   await capture(page, 'late-yard');
-  await close(page);
+
+  // --- Out onto the range, and back --------------------------------------
+  // Nothing had ever come back off the range through the real client, and
+  // it did not work: the client held an empty name for the system it was
+  // in, so coming back asked the server for the system called nothing. For
+  // a captain at the Bourse that is a second copy of Parity with nobody else
+  // in it; for one anywhere else, as here, it is a refusal. Quorum is not in
+  // the first system the content lists, which is what makes this the case
+  // worth running — and the counter further down, which names the other
+  // captain alongside, is what says it is the same room they were left in.
+  const takeOut = page.getByRole('button', { name: /take her out/i }).first();
+  if ((await takeOut.count()) === 0 || !(await takeOut.isEnabled())) {
+    book.record(
+      'the Yard offers to fly the draught on the board',
+      false,
+      (await takeOut.count()) === 0 ? 'no such control' : 'the control is not live',
+    );
+    await close(page);
+  } else {
+    await takeOut.click();
+    const out = await page
+      .waitForSelector('.range__leave', { timeout: 60_000 })
+      .then(() => true, () => false);
+    book.record(
+      'a draught is taken out on the range',
+      out,
+      out ? '' : (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 120),
+    );
+    if (out) {
+      await page.waitForTimeout(1200);
+      await capture(page, 'late-range');
+      await page.click('.range__leave');
+      const back = await page
+        .waitForSelector('.port', { timeout: 60_000 })
+        .then(() => true, () => false);
+      const where = (await page.locator(back ? '.port' : 'body').first().innerText())
+        .replace(/\s+/g, ' ');
+      book.record(
+        'and coming back brings her alongside the berth she left',
+        back && /quorum/i.test(where),
+        where.slice(0, 120),
+      );
+    }
+    // Back at the berth's own counters, whichever screen coming back left up.
+    if ((await page.locator('.yard').count()) > 0) await close(page);
+  }
 
   // --- The Moorings -----------------------------------------------------
   await open(page, /walk the moorings/i, '.moorings');

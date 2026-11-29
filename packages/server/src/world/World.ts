@@ -12,7 +12,7 @@
 import { readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { content } from '@marque/shared';
+import { ECONOMY_INTERVAL_MS, content } from '@marque/shared';
 
 import { Accounts } from '../accounts.ts';
 import { config } from '../config.ts';
@@ -21,6 +21,7 @@ import { ChatLog } from './ChatLog.ts';
 import { Exchange } from './Exchange.ts';
 import { Commissions } from './Commissions.ts';
 import { Convoys } from './Convoys.ts';
+import { Court } from './Court.ts';
 import { Orders, type TickReport } from './Orders.ts';
 import { Trades } from './Trades.ts';
 import { Standings } from './Standings.ts';
@@ -50,13 +51,6 @@ export const SYSTEM_CLOCK: WorldClock = { now: () => Date.now() };
  */
 export const FLUSH_INTERVAL_MS = 2000;
 
-/**
- * How often the economy drifts.
- *
- * The interval only decides how smooth the drift is; how far it moves comes
- * from the clock, so changing this does not change the economy.
- */
-const ECONOMY_INTERVAL_MS = 10_000;
 
 /** How often a daily snapshot is considered. */
 const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000;
@@ -77,6 +71,8 @@ export class World {
   readonly orders: Orders;
   readonly gazette = new Gazette();
   readonly chat = new ChatLog();
+  /** Time allowed on a composition entered for a seizure, before it is a warrant. */
+  readonly court = new Court();
 
   private flushTimer: NodeJS.Timeout | undefined;
   private economyTimer: NodeJS.Timeout | undefined;

@@ -428,9 +428,13 @@ middle on the heading it jumped on, the sky drawn out into lines along that
 heading in three depths, tinted toward the nebula of the region ahead, with
 the destination named where the spool's bar stood. Under reduced motion it
 is one still frame.
-*Arrival*: the far sky comes up out of the same white over 320ms. With motion
-held back there is no white anywhere in the sequence, only fades from
-`--void`.
+*Arrival*: the far sky comes up out of the same white over 320ms. The cover
+is held shut until the scene has drawn a frame with the hull in it, so it
+never lifts onto an empty sky; the white is a layer over a dark one and
+stands 350ms before it goes, so a machine that is still baking the far
+system's worlds waits in the dark. The same holds off a berth and onto the
+link: the iris and the dark wait for the sky too. With motion held back there
+is no white anywhere in the sequence, only fades from `--void`.
 Seen from outside, a lane taking or releasing a hull is a hard white point, a
 ring opening off it and light drawn out along the heading, in white and
 `--shield`: never amber, which is something the captain themselves is doing.
@@ -448,7 +452,15 @@ convoy, on a ring round the hull (33% of the glass wide, 26% high, clear of
 every corner panel), only while its subject is out of sight, with a name and
 a two-figure range. `--text-muted` for a berth and `--text-secondary` for the
 nearest, `--amber` for a mark, `--danger` for a hostile mark, `--amber-dim`
-for a convoy.
+for a convoy. Two that would be printed on the same ground are stepped a row
+apart, the nearer keeping its place. None are hung on the range, which stands
+twenty thousand units from any berth on purpose.
+
+**A composition allowed time.** Where the posted chip stands beside the
+purse, in `--amber` and not `--danger`: "Composition", the sum, and "posted
+in" with the time left as a clock, counting down by the second. It is the
+only clock in the game a captain races, and it turns into the posted chip
+when it runs out.
 
 ### Camera
 
@@ -572,7 +584,7 @@ cell is unfinished work. Minimum two channels per row.
 | Target acquired | Bracket snaps on, range and bars appear | Soft two-tone lock | Bracket scales 1.3 → 1.0 over 120ms |
 | Jump spool | Amber ring closing on the hull, ticks turning round it, streaks falling inward; the bar and the destination's name | Rising harmonic spool, 4s | Ring closes and turns faster; camera leans in 7% |
 | Jump | The view stretches along the heading into white; then the lane: the hull steady, the sky in lines, the destination named | Spool releases into a deep whump | Stretch over the spool's last tenth; lines run aft for at least 700ms |
-| Arrival | The far sky comes up out of white, on the heading jumped on, the principal berth ahead | Arrival chime, ambience crossfades | 320ms fade |
+| Arrival | The far sky comes up out of white, on the heading jumped on, the principal berth ahead. The cover is held until the sky behind it has been drawn; the white is a layer of its own that stands a third of a second and goes, so a machine still drawing the sky waits in the dark and not in glare | Arrival chime, ambience crossfades | 320ms fade, from white or from the dark, never onto an empty sky |
 | Land | The hull drawn going down onto its berth's world; an iris closes on it; the berth, with its world behind it | Docking clamps, hull creak, ambience shift | Camera leans in 30% over the 2.2s approach |
 | Launch | An iris opens from the hull, drawn coming up off the world | Clamps release, engine spins up | 420ms iris, 900ms lift |
 | Make for a berth | "Making for", the berth and its range where the travel prompt stands; the roads light when she is inside them | Engine and thrusters, exactly as when flown by hand | The hull flies itself in and comes about in time; any helm key takes it back |
@@ -585,6 +597,7 @@ cell is unfinished work. Minimum two channels per row.
 | Commission complete | Objective ticks; payment itemised, less the fee | Resolving two-note chime | Objective lifts out, marks roll |
 | Chat message | Line appears in the overlay, tab marks unread | Quiet tick, interface bus | Line fades up 4px over 120ms |
 | Player enters system | A lane's flash where they came out of it; radar contact; a bearing if they sail in convoy | Distant beacon ping | White point, ring and light drawn out astern, 460ms |
+| A hold seized by a patrol | The notice in full on the glass, ruled in amber: what was taken, whose it was to carry, what the Court has entered and how long it allows. The composition and the time left in `--amber` where the posted chip would stand | Flat refusal buzz and no alert: nothing is hunting her yet | The clock counts down by the second and, unpaid, runs out into the posted chip |
 | Posted by the Prize Court | Status chip turns `--danger`; composition shown | Low two-tone alert; music ducks | Chip wipes in from the HUD edge, 160ms |
 | Cutting rock | Held beam on the rock, dust at the cut, rock wears | Low grinding hum, held | Rock shrinks and dulls as it is worked |
 | Hold filled while cutting | The line says the bays are full; the beam runs on | The rig's hum, unchanged | Notice fades up 120ms |
@@ -594,6 +607,7 @@ cell is unfinished work. Minimum two channels per row.
 | Short sold | Position carried against the captain; margin line appears | **The stamp** | Stamp sequence; margin line fades up 120ms |
 | Position closed out by the Bourse | Notice naming the listing and what it cost | Low two-tone alert, no thud | Row flashes `--danger` once, 200ms |
 | Taken out on the range | Banner across the top; nothing is real | Nothing: the range makes no ceremony | Banner fades up 160ms |
+| Taken apart on the range | The wreck, and the range's own line under the banner: who did it, and that she is handed back sound. No panel from the Hall: nothing was lost and nothing is being settled | The explosion, as anywhere | She is back at the centre in 2.5s, sound, with what is up against her stood off afresh |
 | A claim settled | Panel with what the Hall paid and what went with her | Paper, a single low tone | Panel rises 160ms; figures roll |
 | Hover any control | Surface lifts to `--hover`, 1px edge brightens | Very quiet hover tick | 80ms fade |
 | Press any control | Surface holds `--hover`; focus ring stays | A tick with a note under it, quieter than the stamp | 80ms hold |
@@ -781,5 +795,28 @@ whenever an unintended look appears, then fix it.
 - *An instrument on a blank sheet* — a notice headed "Refused" that was a
   dividend; a ticket's card and a chat box left standing on a whiteout. What
   is drawn over the sky is drawn over everything. *(Deep pass. Fixed.)*
+
+- *A cover lifting onto nothing* — the white out of a lane faded from the
+  moment the view was mounted, and the sky behind it was still being baked:
+  on a slow machine the white went, an empty dark stood there, and the far
+  system arrived all at once. A cover is held until what it covers has been
+  drawn. *(Deep pass, from a recording. Fixed.)*
+
+- *White held on the glass* — the first fix for that held the white instead,
+  for as long as the sky took. A flash is a third of a second; anything that
+  has to wait behind it waits in the dark. *(Deep pass. Fixed.)*
+
+- *Two labels through each other* — two berths in a line from the hull share
+  a bearing, and their names were printed on one spot. Labels that would
+  share ground step a row apart, nearest in place. *(Deep pass. Fixed.)*
+
+- *The real panel in the place where nothing is real* — a draught taken apart
+  on the range raised the Hall's own panel, with a claim being read and a
+  starter hull on its way, under a banner saying none of it was real. A place
+  with its own rules says what happened in its own line. *(Deep pass.
+  Fixed.)*
+
+- *A plural's possessive with an s on it* — "Kessler & Daughters's". A name
+  that ends in s takes the apostrophe alone. *(Deep pass. Fixed.)*
 
 *(Reviewed and extended after each screen is first captured.)*

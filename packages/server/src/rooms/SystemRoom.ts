@@ -15,6 +15,8 @@ import { appendFileSync } from 'node:fs';
 import { ClientState, Room, validate, type Client, type StepContext } from '@colyseus/core';
 import { config } from '../config.ts';
 import {
+  ECONOMY_INTERVAL_MS,
+  possessive,
   ARRIVAL_PROTECTION_SECONDS,
   EMPTY_LOADOUT,
   JUMP_CLEARANCE,
@@ -282,6 +284,23 @@ export function refreshCommissions(accountIds: readonly string[]): void {
 }
 
 /**
+ * A length of time as the Prize Court writes one on a notice.
+ *
+ * Whole minutes in words, because that is what the tuning allows and "120
+ * seconds" is a stopwatch's way of saying it; anything else in seconds,
+ * which is what is left when a second seizure lands inside the first one's
+ * time.
+ */
+function allowance(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  if (seconds % 60 !== 0) return `${seconds} seconds`;
+
+  const minutes = seconds / 60;
+  const words = ['', 'a minute', 'two minutes', 'three minutes', 'four minutes', 'five minutes'];
+  return words[minutes] ?? `${minutes} minutes`;
+}
+
+/**
  * Where a slow step's breakdown is written, when anybody asks for one.
  *
  * To a file rather than to the console: a soak runs the server as a child
@@ -490,8 +509,23 @@ export class SystemRoom extends Room<{
       if (speed > LANDING_SPEED) return ctx.reject('too-fast-to-land');
 
       const pilot = this.pilotsBySession.get(client.sessionId);
-      // The Home Roads close to a posted captain. Further out the berths take
-      // their money and ask nothing, which is where the composition is paid.
+
+      // A company's own berth closes to a captain it has had enough of. Only
+      // its own: being hated by the Thirty does not shut a Kessler
+      // counting-house, which is what makes taking a side survivable.
+      //
+      // Asked before the Court's money is, not after. It was after, so a
+      // captain who was both posted and barred paid their composition to be
+      // told they were not coming in: a refusal that had already moved marks.
+      if (pilot && isCharter(port.owner)) {
+        if (!world().standings.accepts(pilot.accountId, port.owner)) {
+          return ctx.reject('barred-here');
+        }
+      }
+
+      // The Home Roads close to a captain who owes the Court. Further out the
+      // berths take their money and ask nothing, which is where a composition
+      // is paid by anybody who would rather not pay it here.
       const security = this.system?.security;
       if (
         pilot &&
@@ -521,19 +555,10 @@ export class SystemRoom extends Room<{
           throw error;
         }
         pilot.composition = 0;
+        world().court.close(pilot.accountId);
         world().pilots.touch(pilot.accountId);
         ship.posted = false;
         this.sendPurse(client.sessionId);
-      }
-
-      // And a company's own berth closes to a captain it has had enough of.
-      // Only its own: being hated by the Thirty does not shut a Kessler
-      // counting-house, which is what makes taking a side survivable.
-      const berth = this.system?.ports.find((candidate) => candidate.id === message.port);
-      if (pilot && berth && isCharter(berth.owner)) {
-        if (!world().standings.accepts(pilot.accountId, berth.owner)) {
-          return ctx.reject('barred-here');
-        }
       }
 
       // Asking again for the berth already being approached is a no-op, not a
@@ -631,6 +656,7 @@ export class SystemRoom extends Room<{
               pilot,
             );
             pilot.composition = 0;
+            world().court.close(pilot.accountId);
             world().pilots.touch(pilot.accountId);
 
             const own = this.state.ships.get(client.sessionId);
@@ -2174,7 +2200,10 @@ export class SystemRoom extends Room<{
     ship.paint = pilot.paint;
     ship.hostile = false;
     // Being posted follows the captain between systems and across sessions.
-    ship.posted = pilot.composition > 0;
+    // So does time the Court has allowed on a seizure: a hull is scanned
+    // where it launches and most are spooling when it happens, so the
+    // allowance has to arrive at the far end of the lane with them.
+    ship.posted = pilot.composition > 0 && world().court.left(pilot.accountId) <= 0;
     if (options.chargeShields) pilot.shield = runtime.shieldCapacity;
     ship.shield = Math.min(pilot.shield, runtime.shieldCapacity);
     for (const hp of runtime.hp) ship.moduleHp.push(Math.round(hp));
@@ -2273,6 +2302,10 @@ export class SystemRoom extends Room<{
       draught: blueprint.name,
       licence: pilot.licence,
       composition: pilot.composition,
+      // What is left of the time the Court has allowed on it, if any. Sent
+      // as a length and not a moment: the two machines' clocks do not agree
+      // and the captain's is the one the countdown is drawn on.
+      grace: pilot.composition > 0 ? Math.round(world().court.left(pilot.accountId)) : 0,
       jumpCost: stats ? jumpCost(stats.totalMass) : 1,
       system: pilot.systemId,
       landedPort: pilot.landedPortId ?? '',
@@ -2724,6 +2757,8 @@ export class SystemRoom extends Room<{
     if (ctx.tick % PERSIST_EVERY_TICKS === 0) {
       for (const sessionId of this.pilotsBySession.keys()) this.persist(sessionId);
     }
+
+    this.courtPosts();
 
     this.state.tick = ctx.tick;
     const total = performance.now() - startedAt;
@@ -3249,7 +3284,10 @@ export class SystemRoom extends Room<{
 
       // Not every pass. Smuggling that is always caught is not a decision,
       // and smuggling that is never caught is not a risk.
-      const rng = new Rng(`scan:${this.roomId}:${sessionId}:${Math.floor(now / 10_000)}`);
+      // One draw to a turn of the world, which is how often this runs.
+      const rng = new Rng(
+        `scan:${this.roomId}:${sessionId}:${Math.floor(now / ECONOMY_INTERVAL_MS)}`,
+      );
       if (rng.next() > tuning.letters.scanChance) continue;
 
       const hold = world().market.cargoOf(pilot.accountId);
@@ -3280,22 +3318,37 @@ export class SystemRoom extends Room<{
       // posted to everybody and the captain is told. It was added to the row
       // directly, and the first a captain knew of it was a berth refusing
       // them.
+      //
+      // A fine before it is a warrant: the Court allows time to settle it
+      // alongside, and the patrol that took the goods holds its fire for as
+      // long. A captain it has already posted is allowed nothing.
       const struck = Math.round(seized * tuning.law.compositionPerDamage);
-      this.addComposition(pilot, sessionId, struck);
+      const allowed = this.addComposition(
+        pilot,
+        sessionId,
+        struck,
+        tuning.law.seizureGraceSeconds,
+      );
 
       // And said in full, after the posting, so this is the line left on the
-      // glass: what was taken, whose it was, and what it cost.
+      // glass: what was taken, whose it was, what it cost, and how long there
+      // is to pay it.
       const { commodities } = content();
       const taken = found
         .map((row) => `${row.units} ${commodities.get(row.commodityId)?.name ?? row.commodityId}`)
         .join(', ');
-      const holders = [...new Set(found.map((row) => CHARTER_NAMES[row.holder]))].join(' and ');
+      const holders = [...new Set(found.map((row) => possessive(CHARTER_NAMES[row.holder])))].join(
+        ' and ',
+      );
       this.clients.get(sessionId)?.send('scanned', {
         kind: 'seized',
         text:
           `A patrol scanned your hull and took ${taken}: in the Home Roads that is ` +
-          `${holders}'s to carry, and yours only with their good standing. ` +
-          `The Prize Court has entered ${struck.toLocaleString()} marks against you.`,
+          `${holders} to carry, and yours only with their good standing. ` +
+          `The Prize Court has entered ${struck.toLocaleString()} marks against you` +
+          (allowed > 0
+            ? `, and allows ${allowance(allowed)} to settle it alongside before it posts you.`
+            : '.'),
         seized,
       });
       this.sendPurse(sessionId);
@@ -4054,22 +4107,71 @@ export class SystemRoom extends Room<{
     { damage: number; since: number; last: number; struck: boolean; exempt: boolean }
   >();
 
-  /** Raise a captain's composition and tell them why, once per change. */
-  private addComposition(pilot: Pilot, sessionId: string, amount: number): void {
+  /**
+   * Raise a captain's composition and tell them why, once per change.
+   *
+   * `allowSeconds` is time to settle before the Court posts them, and only a
+   * seizure is given any: see `Court`. An offence that is allowed nothing
+   * also ends an allowance already running, so a captain fined for their
+   * hold who then fires on the patrol is posted for the whole of it at once.
+   *
+   * Returns the time the captain has, in milliseconds; nothing if posted.
+   */
+  private addComposition(
+    pilot: Pilot,
+    sessionId: string,
+    amount: number,
+    allowSeconds = 0,
+  ): number {
     const added = Math.round(amount);
-    if (added <= 0) return;
+    if (added <= 0) return 0;
 
-    const wasPosted = pilot.composition > 0;
+    const ship = this.state.ships.get(sessionId);
+    const court = world().court;
+    // Owing with no time left is posted, whether or not there is a hull in
+    // the sky to say so on.
+    const wasPosted = ship ? ship.posted : pilot.composition > 0 && court.left(pilot.accountId) <= 0;
+
     pilot.composition += added;
     world().pilots.touch(pilot.accountId);
 
-    const ship = this.state.ships.get(sessionId);
-    if (ship) ship.posted = true;
+    let allowed = 0;
+    if (allowSeconds > 0 && !wasPosted) {
+      allowed = court.allow(pilot.accountId, allowSeconds);
+    } else {
+      court.close(pilot.accountId);
+    }
 
-    if (!wasPosted) {
-      this.clients.get(sessionId)?.send('posted', { composition: pilot.composition });
+    if (allowed <= 0) {
+      if (ship) ship.posted = true;
+      if (!wasPosted) {
+        this.clients.get(sessionId)?.send('posted', { composition: pilot.composition });
+      }
     }
     this.sendPurse(sessionId);
+    return allowed;
+  }
+
+  /**
+   * Post whoever the Court allowed time and has not been paid by.
+   *
+   * Every step, because the captain is watching a countdown and a patrol
+   * that opens fire ten seconds after it reached nothing reads as a fault.
+   * It is one comparison for a captain who owes nothing, and there are only
+   * ever as many captains as there are people playing.
+   */
+  private courtPosts(): void {
+    for (const [sessionId, pilot] of this.pilotsBySession) {
+      if (pilot.composition <= 0) continue;
+
+      const ship = this.state.ships.get(sessionId);
+      if (!ship || ship.posted || ship.destroyedAt > 0) continue;
+      if (world().court.left(pilot.accountId) > 0) continue;
+
+      ship.posted = true;
+      this.clients.get(sessionId)?.send('posted', { composition: pilot.composition });
+      this.sendPurse(sessionId);
+    }
   }
 
   private broadcastImpact(event: ImpactEvent): void {

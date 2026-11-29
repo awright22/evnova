@@ -4,10 +4,12 @@ import { content } from '../content/load.ts';
 
 import {
   CHARTERS,
+  CHARTER_NAMES,
   berthAccepts,
   decayStanding,
   isCharter,
   openingStandings,
+  possessive,
   shiftStanding,
   standingDiscount,
   standingName,
@@ -131,5 +133,22 @@ describe('company standing', () => {
     expect(isCharter('kessler')).toBe(true);
     expect(isCharter('independent')).toBe(false);
     expect(isCharter('unlettered')).toBe(false);
+  });
+});
+
+describe('a charter as the owner of something', () => {
+  it('gives a plural the apostrophe alone', () => {
+    // The notice a patrol leaves said "Kessler & Daughters's to carry".
+    expect(possessive(CHARTER_NAMES.kessler)).toBe("Kessler & Daughters'");
+  });
+
+  it('and everybody else an s', () => {
+    expect(possessive(CHARTER_NAMES.thirty)).toBe("the Thirty's");
+    expect(possessive(CHARTER_NAMES.reprisal)).toBe("the Reprisal Company's");
+  });
+
+  it('with whichever mark the caller sets type in', () => {
+    expect(possessive(CHARTER_NAMES.kessler, '\u2019')).toBe('Kessler & Daughters\u2019');
+    expect(possessive(CHARTER_NAMES.thirty, '\u2019')).toBe('the Thirty\u2019s');
   });
 });

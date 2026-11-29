@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { CHARTER_NAMES, type Charter } from '@marque/shared';
+import { CHARTER_NAMES, possessive, type Charter } from '@marque/shared';
 
 import type { StapleState } from '../game/GameClient.ts';
 import { Stamp } from '../seal/Stamp.tsx';
@@ -152,8 +152,11 @@ export function Staple({
                       <span
                         className={`micro staple__monopoly${row.monopoly.licensed ? '' : ' staple__monopoly--unlicensed'}`}
                       >
-                        {capitalised(CHARTER_NAMES[row.monopoly.holder as Charter] ?? row.monopoly.holder)}
-                        &rsquo;s monopoly &middot;{' '}
+                        {possessive(
+                          capitalised(CHARTER_NAMES[row.monopoly.holder as Charter] ?? row.monopoly.holder),
+                          '\u2019',
+                        )}{' '}
+                        monopoly &middot;{' '}
                         {row.monopoly.licensed
                           ? 'yours to carry'
                           : 'seized by patrols in the Home Roads'}

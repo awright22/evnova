@@ -76,6 +76,11 @@ Run servers as background processes and stop them when you're done with them. A 
 - A harness that waits on a timer for something the server reports is waiting on this box's
   speed. Wait on the state. Two travel screens photographed the far system under the
   spool's name.
+- A capture or a check seeds what it needs and names it. `posted` passed one night on a hull
+  another screen had left twenty-four units away and failed the next on a patrol at five
+  hundred; `offers` failed only in a full sweep, where three other screens had stood
+  captains at its berth first. One screen run alone is a different world from the sweep:
+  run the sweep before calling a screen fixed.
 - Keep written docs as long as their content needs. No filler sections or repeated summaries.
 
 ## Assets

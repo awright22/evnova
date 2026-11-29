@@ -11,7 +11,7 @@
  *   pnpm shots -- --only boot-linked --viewport 1920x1080
  */
 
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -113,8 +113,16 @@ async function main(): Promise<void> {
   if (wanted.length === 0) {
     await rm(options.outDir, { recursive: true, force: true });
   } else {
+    // And its frames, where it is a sequence: a run that keeps five frames
+    // must not leave the last three of an older run of eight beside them.
+    const there = await readdir(options.outDir).catch(() => [] as string[]);
     for (const screen of screens) {
       await rm(resolve(options.outDir, `${screen.name}.png`), { force: true });
+      for (const file of there) {
+        if (file.startsWith(`${screen.name}-`) && /^-\d{2}\.png$/.test(file.slice(screen.name.length))) {
+          await rm(resolve(options.outDir, file), { force: true });
+        }
+      }
     }
   }
   await mkdir(options.outDir, { recursive: true });
@@ -557,6 +565,8 @@ async function capture(
         );
       }
     }
+    // And on the sky, where there is one: see `skyIsUp`.
+    await skyIsUp(page, screen.name);
     // Settle first, then act: the ship has to exist before it can be flown.
     if (screen.settleMs) await sleep(screen.settleMs);
     if (screen.act) {
@@ -583,7 +593,26 @@ async function capture(
     }
 
     let file = `${screen.name}.png`;
-    if (screen.frames) {
+    if (screen.cast) {
+      // A recording, for motion that is over before this machine could
+      // photograph it. See `Screen.cast`.
+      const frames = await record(page, screen.name, screen.cast.through);
+      const count = Math.min(screen.cast.count, frames.length);
+      for (let i = 0; i < count; i++) {
+        // Evenly through what was recorded, first and last included.
+        const at = count === 1 ? 0 : Math.round((i * (frames.length - 1)) / (count - 1));
+        const frame = `${screen.name}-${String(i + 1).padStart(2, '0')}.png`;
+        await writeFile(resolve(options.outDir, frame), frames[at]!);
+        if (i === 0) file = frame;
+      }
+      if (count < screen.cast.count) {
+        console.warn(
+          `  ! ${screen.name}: the recording held ${frames.length} frame(s) of it, ` +
+            `so ${count} were kept and not ${screen.cast.count}`,
+        );
+      }
+    } else if (screen.frames) {
+      await skyIsUp(page, screen.name);
       // A run of frames, for motion. The act above has set it going; this
       // follows it through.
       for (let i = 0; i < screen.frames.count; i++) {
@@ -593,6 +622,7 @@ async function capture(
         if (i + 1 < screen.frames.count) await sleep(screen.frames.everyMs);
       }
     } else {
+      await skyIsUp(page, screen.name);
       await page.screenshot({
         path: resolve(options.outDir, file),
         fullPage: screen.fullPage === true,
@@ -613,6 +643,107 @@ async function capture(
     }
     await context.close();
   }
+}
+
+/**
+ * Wait for a flight view to have finished opening, if one is on the page.
+ *
+ * The flight view comes up from behind a cover — white out of a lane, an
+ * iris off a berth, the dark onto the link — and the cover is held shut
+ * until the sky behind it has been drawn, which under software
+ * rasterisation is a second or two. `.hud` is on the page from the moment
+ * the view is mounted, so a capture that settled on it and took its picture
+ * was photographing the cover. Waited for on the page's own state: the
+ * cover says when it has been let go, and its opacity says when it has gone.
+ *
+ * A page with no flight view on it has nothing to wait for and is not kept.
+ */
+async function skyIsUp(page: Playwright.Page, name: string): Promise<void> {
+  const up = await page
+    .waitForFunction(
+      () => {
+        const doc = (globalThis as unknown as {
+          document: { querySelector(selector: string): unknown };
+          getComputedStyle(element: unknown): { opacity: string };
+        });
+        const cover = doc.document.querySelector('.flight__entry') as
+          | { classList: { contains(name: string): boolean } }
+          | null;
+        if (cover === null) return true;
+        return cover.classList.contains('flight__entry--open')
+          && Number(doc.getComputedStyle(cover).opacity) < 0.02;
+      },
+      undefined,
+      { timeout: 30_000 },
+    )
+    .then(() => true, () => false);
+  if (!up) {
+    throw new Error(
+      `${name}: the flight view is on the page and never finished opening, so there is no sky to photograph`,
+    );
+  }
+}
+
+/**
+ * Record what the page draws while `through` runs, and hand back the frames
+ * from the moment it says the thing began.
+ *
+ * The browser's own screencast: each frame is one it has just composited,
+ * sent as it is made, so recording costs the page nothing it was not doing
+ * and does not wait on a round trip the way a screenshot does. Chromium
+ * only, like the rest of this tool; anything else is told so.
+ */
+async function record(
+  page: Playwright.Page,
+  name: string,
+  through: (page: Playwright.Page, from: () => void) => Promise<void>,
+): Promise<Buffer[]> {
+  const cdp = await page
+    .context()
+    .newCDPSession(page)
+    .catch((error: unknown) => {
+      throw new Error(
+        `${name}: a recording needs the browser's own protocol, and this one would not open it`,
+        { cause: error },
+      );
+    });
+
+  const frames: Buffer[] = [];
+  let began: number | undefined;
+  cdp.on('Page.screencastFrame', (event) => {
+    frames.push(Buffer.from(event.data, 'base64'));
+    // Unacknowledged, the browser sends no more.
+    void cdp.send('Page.screencastFrameAck', { sessionId: event.sessionId }).catch(() => undefined);
+  });
+
+  const viewport = page.viewportSize();
+  await cdp.send('Page.startScreencast', {
+    format: 'png',
+    everyNthFrame: 1,
+    // The page's own size. Twice the density is four times the pixels for
+    // the browser to encode on every frame it draws, and this is of motion.
+    ...(viewport ? { maxWidth: viewport.width, maxHeight: viewport.height } : {}),
+  });
+  try {
+    await through(page, () => {
+      began ??= frames.length;
+    });
+  } finally {
+    await cdp.send('Page.stopScreencast').catch(() => undefined);
+    await cdp.detach().catch(() => undefined);
+  }
+
+  if (began === undefined) {
+    throw new Error(`${name}: the recording was never told when its subject began`);
+  }
+  const kept = frames.slice(began);
+  if (kept.length < 2) {
+    throw new Error(
+      `${name}: the recording holds ${kept.length} frame(s) from when its subject began ` +
+        `(${frames.length} in all), which is not a sequence of anything`,
+    );
+  }
+  return kept;
 }
 
 /** Playwright is optional: a clear message beats a module-not-found stack. */

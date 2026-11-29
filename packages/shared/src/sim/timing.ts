@@ -41,6 +41,16 @@ export const PATCH_RATE = 20;
 export const MAX_CATCHUP_STEPS = 12;
 
 /**
+ * How often the world moves, in milliseconds: stock drifts, freight sails,
+ * rock grows back, and a patrol looks at the hulls within hail.
+ *
+ * Here and not in the server because a tool that waits for any of those has
+ * to know how long one turn of it is, and the rule for tools is that the
+ * game's numbers come from the game.
+ */
+export const ECONOMY_INTERVAL_MS = 10_000;
+
+/**
  * The timing a simulation step needs. Structurally compatible with Colyseus's
  * server `StepContext` and the client reconciler's step context, so the same
  * shared functions accept either without adaptation.

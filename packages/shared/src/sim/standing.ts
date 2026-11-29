@@ -34,6 +34,21 @@ export const CHARTER_NAMES: Record<Charter, string> = {
   reprisal: 'the Reprisal Company',
 };
 
+/**
+ * A name as the owner of something.
+ *
+ * One of the three charters is a plural — Kessler & Daughters — and every
+ * sentence that gave something to a name by adding "'s" gave it to "Kessler
+ * & Daughters's". A name that ends in an s takes the apostrophe alone, which
+ * is right for a plural and accepted for a singular.
+ *
+ * The mark is the caller's: a notice sent as plain text has a straight one,
+ * and the interface sets a curled one.
+ */
+export function possessive(name: string, mark = "'"): string {
+  return /s$/i.test(name) ? `${name}${mark}` : `${name}${mark}s`;
+}
+
 export function openingStandings(tuning: Tuning): Standings {
   return {
     kessler: tuning.standing.opening,

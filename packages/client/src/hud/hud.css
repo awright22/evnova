@@ -424,6 +424,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Owed and not yet a warrant. The colour a notice from the world is given,
+ * not the one for being hunted: for as long as this is up, nothing is
+ * hunting her.
+ */
+.hud__posted--allowed .label,
+.hud__posted--allowed .hud__posted-value {
+  color: var(--amber);
+}
+
+.hud__posted--allowed .micro .data {
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Something the world said, on the line a refusal uses: not an error, so not its colour. */
 .hud__refusal--news {
   border-color: var(--amber-dim);

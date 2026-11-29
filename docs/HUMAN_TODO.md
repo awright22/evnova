@@ -353,6 +353,17 @@ Not blocking: I have picked a defensible default and logged it in
   approach back, raise `world.arrivalStandoff` in
   `packages/shared/data/tuning.json`: 20,000 is about what it was. Nothing
   else depends on it except a test that keeps it outside the raiders' ring.
+- **Being caught smuggling is a fine for two minutes before it is a
+  warrant.** The spec says a seizure means "confiscation and a composition"
+  and keeps "patrols engage" for firing on lawful traffic; the game has one
+  figure for both and treats any debt to the Court as posted. I have read the
+  spec as meaning the patrol that takes your Leaf should not also open fire
+  while you are reading the notice: the Court allows 120 seconds to settle
+  alongside, counted down beside the purse, and posts you if it runs out. If
+  you would rather a caught smuggler were hunted at once, set
+  `law.seizureGraceSeconds` to 0 in `packages/shared/data/tuning.json`; if you
+  would rather a seizure never made anybody wanted at all, that is a second
+  figure on the captain's row and a larger change, and say so.
 - **The balance of the deep pass has been measured, not played.** Every
   figure in the pass's report came from the game's own code run headless.
   The ones most worth an evening with real captains: whether raiders at 420

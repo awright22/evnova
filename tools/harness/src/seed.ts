@@ -27,7 +27,16 @@ import { fileURLToPath } from 'node:url';
 
 import { spawnGroup } from './index.ts';
 
-import { CHARTERS, beltOf, content, placeAll, type Charter } from '@marque/shared';
+import {
+  BOARDING_RANGE,
+  CHARTERS,
+  LANDING_RANGE,
+  beltOf,
+  content,
+  placeAll,
+  validateDesign,
+  type Charter,
+} from '@marque/shared';
 
 import { Accounts } from '@marque/server/src/accounts.ts';
 import { openStore, schema } from '@marque/server/src/db/index.ts';
@@ -125,11 +134,19 @@ export interface SeedSpec {
   readonly convoyAsked?: readonly string[];
 }
 
-/** Where a berth is, and which system it is in. */
-function berth(portId: string): { id: string; systemId: string; x: number; y: number } {
+/** Where a berth is, how big its world is, and which system it is in. */
+function berth(portId: string): {
+  id: string;
+  systemId: string;
+  x: number;
+  y: number;
+  radius: number;
+} {
   for (const system of content().systems.values()) {
     const port = system.ports.find((candidate) => candidate.id === portId);
-    if (port) return { id: port.id, systemId: system.id, x: port.x, y: port.y };
+    if (port) {
+      return { id: port.id, systemId: system.id, x: port.x, y: port.y, radius: port.radius };
+    }
   }
   throw new Error(`no berth called "${portId}"`);
 }
@@ -137,11 +154,61 @@ function berth(portId: string): { id: string; systemId: string; x: number; y: nu
 /**
  * How far apart two captains seeded at one berth stand.
  *
- * Close enough that a party can be put across from one to the other without
- * flying anywhere — boarding reaches a hundred and fifty units — and far
- * enough that they are two hulls rather than one point.
+ * Close enough that a party can be put across from one to the next without
+ * flying anywhere, and far enough that they are two hulls rather than one
+ * point. A fraction of the game's own boarding reach rather than a figure:
+ * it was a written-out seventy "because boarding reaches a hundred and
+ * fifty", which is true until the day it is changed.
  */
-const SPACING = 70;
+const SPACING = BOARDING_RANGE * 0.45;
+
+/**
+ * The bearing the first captain at a berth stands on, from the world's
+ * centre. Nothing depends on it; it is where the first one always stood, so
+ * the captures that have one hull beside a world keep their composition.
+ */
+const FIRST_BEARING = Math.atan2(60, 90);
+
+/**
+ * Where the nth captain seeded at a berth stands.
+ *
+ * On the circle the game itself puts a captain on — the world's radius plus
+ * the spawn standoff — and along it from the one before. So every one of
+ * them is offered the landing, exactly as a captain the server placed would
+ * be, and none of them is drawn on top of the world.
+ *
+ * They were on a spiral out from a point ninety across and sixty down from
+ * the berth's centre: the first inside the disc of any world over a hundred
+ * and eight units across, the fifth a hundred and fifty units off its
+ * surface. That was in reach while a berth answered from four hundred and
+ * twenty units and stopped being when it answered from a hundred and ten,
+ * and the capture that drew the fifth captain waited twenty seconds for a
+ * prompt that was never going to be offered.
+ */
+function standingOff(
+  where: { id: string; x: number; y: number; radius: number },
+  nth: number,
+): { x: number; y: number } {
+  const standoff = content().tuning.world.spawnStandoff;
+  if (standoff >= LANDING_RANGE) {
+    throw new Error(
+      `a captain is put ${standoff} units off a berth and a berth answers from ` +
+        `${LANDING_RANGE}: nobody seeded at one would be offered the landing`,
+    );
+  }
+
+  const off = where.radius + standoff;
+  const step = 2 * Math.asin(Math.min(1, SPACING / (2 * off)));
+  if ((nth + 1) * step > Math.PI * 2) {
+    throw new Error(
+      `${nth + 1} captains are seeded at ${where.id}, and only ` +
+        `${Math.floor((Math.PI * 2) / step)} can stand ${Math.round(SPACING)} units apart around it`,
+    );
+  }
+
+  const around = FIRST_BEARING + nth * step;
+  return { x: where.x + Math.cos(around) * off, y: where.y + Math.sin(around) * off };
+}
 
 export function seed(databaseUrl: string, specs: readonly SeedSpec[]): Record<string, string> {
   const store = openStore(databaseUrl);
@@ -216,16 +283,16 @@ export function seed(databaseUrl: string, specs: readonly SeedSpec[]): Record<st
       const pilot = pilots.load(accountId);
       if (!pilot) throw new Error(`${spec.callsign} has no captain`);
       pilot.systemId = where.systemId;
-      // A little off the berth, so the hull is alongside rather than inside
-      // it and the landing prompt reads the way it does in play — and spaced
-      // around it, because two captains seeded at one berth used to be at
-      // exactly the same point, where a gun has no line to draw and a round
-      // spawns inside what it was fired at.
+      // Off the berth where the game puts a captain, so the landing prompt
+      // reads the way it does in play — and spaced around it, because two
+      // captains seeded at one berth used to be at exactly the same point,
+      // where a gun has no line to draw and a round spawns inside what it
+      // was fired at.
       const nth = atBerth.get(where.id) ?? 0;
       atBerth.set(where.id, nth + 1);
-      const around = nth * ((Math.PI * 2) / 5);
-      pilot.x = where.x + 90 + Math.cos(around) * SPACING * nth;
-      pilot.y = where.y + 60 + Math.sin(around) * SPACING * nth;
+      const stood = standingOff(where, nth);
+      pilot.x = stood.x;
+      pilot.y = stood.y;
       pilots.touch(accountId);
       pilots.flush();
     }
@@ -240,11 +307,20 @@ export function seed(databaseUrl: string, specs: readonly SeedSpec[]): Record<st
       const pilot = pilots.load(accountId);
       if (!pilot) throw new Error(`${spec.callsign} has no captain`);
       pilot.systemId = system.id;
-      // Just outside the rock, pointed at it: within a rig's reach and
-      // clear of the rock itself.
+      // Just outside the rock, pointed at it: clear of the rock itself and
+      // well within the reach of the shortest rig in the catalogue, whichever
+      // one the captain was given.
+      const reaches = [...content().modules.values()]
+        .filter((module) => module.type === 'mining')
+        .map((module) => module.weapon?.range ?? 0)
+        .filter((range) => range > 0);
+      if (reaches.length === 0) {
+        throw new Error('no module in the catalogue cuts rock, so nothing can be seeded at a belt');
+      }
+      const clear = Math.min(...reaches) * 0.35;
       const bearing = Math.atan2(rock.y, rock.x);
-      pilot.x = rock.x + Math.cos(bearing) * (rock.radius + 150);
-      pilot.y = rock.y + Math.sin(bearing) * (rock.radius + 150);
+      pilot.x = rock.x + Math.cos(bearing) * (rock.radius + clear);
+      pilot.y = rock.y + Math.sin(bearing) * (rock.radius + clear);
       pilot.angle = bearing + Math.PI;
       pilots.touch(accountId);
       pilots.flush();
@@ -327,6 +403,39 @@ export function seed(databaseUrl: string, specs: readonly SeedSpec[]): Record<st
           builtAt: now,
         })
         .run();
+    }
+
+    if (spec.flying !== undefined) {
+      // And the warrant to fly her. A hull was written into the sky under
+      // whatever ticket a new captain holds, so the late session's captain
+      // flew a design ten cells across on an Open Ticket, which covers
+      // eight: a state the game would never have produced, and the Yard said
+      // so on its survey and would not let her be taken out. The least
+      // warrant the game's own survey passes her under, and never a step
+      // down from one the captain already holds.
+      const draught = content().blueprints.get(spec.flying);
+      const pilot = pilots.load(accountId);
+      if (!draught || !pilot) throw new Error(`${spec.callsign} has no captain to hold a warrant`);
+
+      const { licences, modules, tuning } = content();
+      const placed = placeAll(draught.placements, modules);
+      const OVER = new Set(['too-many-modules', 'too-large']);
+      const covers = [...licences.entries()]
+        .sort(([, a], [, b]) => a.rank - b.rank)
+        .find(([, licence]) =>
+          validateDesign(placed, licence, tuning).problems.every((problem) => !OVER.has(problem.code)),
+        );
+      if (!covers) {
+        throw new Error(`no warrant in the tuning covers "${spec.flying}", so nobody can be seeded flying her`);
+      }
+
+      const held = licences.get(pilot.licence as typeof covers[0]);
+      if (held === undefined || held.rank < covers[1].rank) {
+        // Through the captain's own row, which is where a flush writes it.
+        pilot.licence = covers[0];
+        pilots.touch(accountId);
+        pilots.flush();
+      }
     }
 
     if (spec.lastBerth !== undefined) {

@@ -49,8 +49,6 @@ with a chance of salvage. Reinforces that violence here is an insurance event
 with a paper trail.
 *Cost: small on top of M2's debris work, but it needs a scanning verb.*
 
----
-
 **Consignments drawn from the berth.** A commission's goods are conjured when
 it is taken and vanish when it is delivered, as settlement always made them
 vanish. Taking them out of the posting berth's stock and putting them into the
@@ -80,6 +78,8 @@ the Bourse as an opening spike in whoever makes the goods being moved
 back). Running the economy for a day before the first captain arrives would
 open it at rest.
 *Cost: small.*
+
+---
 
 ## Ships and combat
 

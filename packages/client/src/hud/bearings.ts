@@ -55,6 +55,53 @@ interface Shown {
   lastTone: string;
 }
 
+/** How tall a label stands on the glass, in pixels, and so how far two must be apart. */
+const ROW = 18;
+/** Two labels on the same side whose chevrons are nearer than this share ground. */
+const LABEL_REACH = 210;
+
+/**
+ * Step bearings that would sit on one another apart, a row at a time.
+ *
+ * Two berths in a line from the hull are on one bearing, so their chevrons
+ * came out at one point of the ring and their names were printed over each
+ * other: "Underwriters' Hall 28k" through "the Bourse 25k", legible as
+ * neither. Given nearest first. The nearest keeps its place, which is the
+ * one a captain is likeliest to be steering by, and each one after it that
+ * would land on a label already down is moved a row below, then a row above,
+ * then two. The chevron goes with its label and still points the true way: a
+ * row is a few degrees round the ring, and a bearing is not a compass.
+ *
+ * Returns how far down each is moved, in pixels. Pure, so it can be tested
+ * without a page.
+ */
+export function separate(
+  placed: readonly { readonly x: number; readonly y: number; readonly west: boolean }[],
+): number[] {
+  const down: { x: number; y: number; west: boolean }[] = [];
+  const moved: number[] = [];
+
+  for (const item of placed) {
+    let dy = 0;
+    for (let step = 0; step < 9; step += 1) {
+      // 0, one below, one above, two below, two above…
+      dy = step === 0 ? 0 : (step % 2 === 1 ? (step + 1) / 2 : -step / 2) * ROW;
+      const y = item.y + dy;
+      const taken = down.some(
+        (other) =>
+          other.west === item.west
+          && Math.abs(other.x - item.x) < LABEL_REACH
+          && Math.abs(other.y - y) < ROW,
+      );
+      if (!taken) break;
+    }
+    moved.push(dy);
+    down.push({ x: item.x, y: item.y + dy, west: item.west });
+  }
+
+  return moved;
+}
+
 /** 640, 2.4k, 18k: two figures is all a bearing is good for. */
 export function formatRange(units: number): string {
   if (units < 1000) return String(Math.round(units / 10) * 10);
@@ -104,9 +151,19 @@ export class BearingRing {
   update(bearings: readonly Bearing[], view: BearingView): void {
     const live = new Set<string>();
 
+    // Everything that needs a chevron, nearest first, so that when two of
+    // them want the same ground it is the nearer that keeps it.
+    const placed: { bearing: Bearing; at: { x: number; y: number; angle: number }; west: boolean }[] = [];
     for (const bearing of bearings) {
       const at = placeBearing(bearing, view);
-      if (!at) continue;
+      // The label hangs on the outer side of its chevron, so it reads away
+      // from the hull and never across it.
+      if (at) placed.push({ bearing, at, west: Math.cos(at.angle) < 0 });
+    }
+    placed.sort((a, b) => a.bearing.distance - b.bearing.distance);
+    const moved = separate(placed.map(({ at, west }) => ({ x: at.x, y: at.y, west })));
+
+    for (const [index, { bearing, at, west }] of placed.entries()) {
       live.add(bearing.id);
 
       let item = this.shown.get(bearing.id);
@@ -115,10 +172,8 @@ export class BearingRing {
         this.shown.set(bearing.id, item);
       }
 
-      // The label hangs on the outer side of its chevron, so it reads away
-      // from the hull and never across it.
-      const west = Math.cos(at.angle) < 0;
-      item.root.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(${west ? '-100%' : '0'}, -50%)`;
+      const y = at.y + (moved[index] ?? 0);
+      item.root.style.transform = `translate(${at.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(${west ? '-100%' : '0'}, -50%)`;
       item.root.classList.toggle('bearing--west', west);
       item.chevron.style.transform = `rotate(${at.angle.toFixed(3)}rad)`;
 

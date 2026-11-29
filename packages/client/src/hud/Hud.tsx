@@ -84,8 +84,19 @@ export interface HudReadout {
    * thing, and a berth will still be there in a minute.
    */
   prize: { name: string; tooFast: boolean } | undefined;
-  /** Marks the Prize Court has against this captain, 0 when not posted. */
+  /** Marks the Prize Court has against this captain, 0 when it has none. */
   composition: number;
+  /**
+   * Whether the Court has posted this captain for it.
+   *
+   * Not the same as owing. A composition entered for a seizure is allowed
+   * time, and until that runs out patrols hold their fire and the hull reads
+   * as lawful to everybody: calling that "posted" told a captain they were
+   * being hunted while nothing was hunting them.
+   */
+  posted: boolean;
+  /** Whole seconds left to settle before being posted, 0 when not counting. */
+  settleIn: number;
   /**
    * The captain's own hull is a wreck.
    *
@@ -127,13 +138,26 @@ export function Hud({
           <span className="hud__purse-value data">{formatMarks(shown.marks)}</span>
           <span className="micro">M</span>
         </div>
-        {shown.composition > 0 && (
-          <div className="hud__posted" role="status">
-            <span className="label">Posted</span>
-            <span className="hud__posted-value data">{formatMarks(shown.composition)}</span>
-            <span className="micro">M owing</span>
-          </div>
-        )}
+        {shown.composition > 0 &&
+          (shown.posted || shown.settleIn <= 0 ? (
+            <div className="hud__posted" role="status">
+              <span className="label">Posted</span>
+              <span className="hud__posted-value data">{formatMarks(shown.composition)}</span>
+              <span className="micro">M owing</span>
+            </div>
+          ) : (
+            // Owed and not yet a warrant. The Court's colour for a notice,
+            // not the one for being hunted, and the time left where the eye
+            // already is: it is the only clock in the game a captain is
+            // racing, and it runs out into the block above.
+            <div className="hud__posted hud__posted--allowed" role="status">
+              <span className="label">Composition</span>
+              <span className="hud__posted-value data">{formatMarks(shown.composition)}</span>
+              <span className="micro">
+                M &middot; posted in <span className="data">{formatClock(shown.settleIn)}</span>
+              </span>
+            </div>
+          ))}
       </header>
 
       <div className="hud__corner hud__corner--tr panel">
@@ -418,6 +442,12 @@ function Throttle({ value }: { value: number }): React.JSX.Element {
 /** Marks are counted in thousands, written with a thin space, never a comma. */
 function formatMarks(marks: number): string {
   return String(Math.round(marks)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
+}
+
+/** Seconds as a clock a captain can read at a glance: 1:32, 0:07. */
+function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 function formatHeading(radians: number): string {

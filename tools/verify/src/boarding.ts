@@ -21,10 +21,12 @@ import { ColyseusSDK, type Room } from '@colyseus/sdk';
 import {
   BOARDING_RANGE,
   BOARDING_SPEED,
+  type BoardIntent,
+  content,
+  LANDING_RANGE,
   SERVER_MESSAGES,
   SystemState,
   turnToward,
-  type BoardIntent,
 } from '@marque/shared';
 import { requirePortFree, spawnGroup, stopGroup } from '@marque/harness';
 import { runSeed } from '@marque/harness/seed';
@@ -33,7 +35,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { brakeTo, fly, flyTo, profileOf } from './control.ts';
+import { brakeTo, comeAlongside, fly, flyTo, profileOf } from './control.ts';
 import { REPO_ROOT, sleep } from './harness.ts';
 
 const PORT = 2596;
@@ -443,6 +445,28 @@ async function main(): Promise<void> {
     // --- Conservation ----------------------------------------------------
 
     // Counted by the berths, which is the only place a hold is read in play.
+    //
+    // Press Gang has been flown out and back to the prize and is wherever
+    // that left it, which when a berth reached 420 units was always in
+    // reach and at 110 is not: it was refused "not-in-reach", its hold could
+    // not be read, and three checks about conservation failed for want of a
+    // landing. It is brought into the roads on the game's own helm first.
+    const berth = content()
+      .systems.get(SYSTEM)
+      ?.ports.find((port) => port.id === BERTH);
+    if (!berth) throw new Error(`boarding: no berth "${BERTH}" in "${SYSTEM}" to come alongside`);
+    const home = await comeAlongside(gang.room, flying, profile, berth, 90_000);
+    if (!home) {
+      const at = gang.room.state.ships.get(gang.room.sessionId);
+      console.log(
+        `    [alongside] Press Gang did not reach the roads in 90s: `
+          + (at
+            ? `${Math.round(Math.hypot(berth.x - at.x, berth.y - at.y))} units from ${berth.name}, `
+              + `which takes a hull at ${berth.radius + LANDING_RANGE}, at ${Math.round(Math.hypot(at.vx, at.vy))} a second`
+            : 'its hull is not in the sky'),
+      );
+    }
+
     const landings = await Promise.all([
       landAndCount(duck, BERTH),
       landAndCount(gang, BERTH),

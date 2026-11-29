@@ -217,6 +217,8 @@
     "$strayComment": "A stray round is not an attack. Fire on one lawful hull is added up over strayWindowSeconds, and nothing is entered until it passes strayDamage: about four rounds from the starter's gun. Past that, all of it is entered and every round after it, until the two have left each other alone for three times the window.",
     "strayDamage": 60,
     "strayWindowSeconds": 10,
+    "$seizureGraceComment": "A composition entered for a seizure is a fine before it is a warrant. The spec gives a captain caught with a monopoly good \"confiscation and a composition\" and keeps \"patrols engage\" for one who fires on lawful traffic; with one figure for both, the patrol that had just taken the goods opened fire on the hull it took them from. So the Court allows this long to settle alongside, wherever the captain goes in it, and posts them only if it runs out still owing. Two minutes: a hull is scanned where it launches, most are spooling when it happens, and a lane sets them down about half a minute from the next berth. Nothing is allowed on a composition for firing on somebody.",
+    "seizureGraceSeconds": 120,
     "postedRefusedIn": [
       "secured"
     ],

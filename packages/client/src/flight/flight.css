@@ -31,6 +31,11 @@
 /*
  * How the view opens. Out of a lane it comes back from white; off a berth an
  * iris opens from the hull; onto the link it comes up from the void.
+ *
+ * In two steps. It is held shut from the moment the view is mounted, and
+ * opens when the frame loop says the sky has been drawn: the worlds and the
+ * backdrop are baked first, and an opening that ran from the mount lifted
+ * onto nothing on any machine that took longer over them than the fade.
  */
 .flight__entry {
   position: absolute;
@@ -40,19 +45,67 @@
   opacity: 0;
 }
 
+.flight__entry--held {
+  opacity: 1;
+}
+
+/*
+ * Out of a lane: white over the dark. White is what a lane leaves on the
+ * glass and it is not kept there, so it is a layer of its own that stands
+ * for a third of a second and then goes, whatever the cover under it is
+ * doing. On a machine that has the far sky drawn by then, the sky comes up
+ * out of white. On one that has not, the white has gone down to the dark
+ * before the cover lifts, and the longest anybody looks at a white screen is
+ * the length of the flash.
+ *
+ * By opacity, on a layer, because that is the one thing every browser keeps
+ * moving while the main thread is busy, and the main thread is busy with the
+ * sky for exactly as long as this is up. It was the cover's own colour once,
+ * read back at the moment of opening: a browser that has been running an
+ * animation without the page cannot yet say where it has got to, and said
+ * white.
+ */
 .flight__entry--arrival {
+  background: var(--void);
+}
+
+.flight__entry--arrival::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: var(--text-primary);
+  animation: flight-arrival-white 600ms linear both;
+}
+
+.flight__entry--arrival.flight__entry--open {
   animation: flight-arrive 320ms var(--ease-exit) both;
+}
+
+@keyframes flight-arrival-white {
+  0%,
+  58% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 .flight__entry--launch {
   --iris: 0px;
   background: radial-gradient(circle at 50% 50%, transparent var(--iris), var(--void) calc(var(--iris) + 70px));
+}
+
+.flight__entry--launch.flight__entry--open {
   animation: flight-launch 420ms var(--ease-emphasis) both;
 }
 
 .flight__entry--link {
   background: var(--void);
+}
+
+.flight__entry--link.flight__entry--open {
   animation: flight-arrive 240ms var(--ease-standard) both;
 }
 
@@ -88,6 +141,9 @@
 /* With motion held back nothing opens or flashes: the sky simply comes up. */
 .flight__entry--still {
   background: var(--void);
+}
+
+.flight__entry--still.flight__entry--open {
   animation: flight-arrive 160ms linear both;
 }
 

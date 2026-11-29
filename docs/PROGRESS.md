@@ -1341,6 +1341,7 @@ for by the owner after the ship rendering pass.
 - [x] A mechanics audit of the game's own code, each finding checked against the source
 - [x] The audit's faults fixed where a fix was clear (table below)
 - [x] Documentation brought into line with what is built
+- [x] Everything run on the finished pass, and what that found fixed (the closing sweep, below)
 
 ### What is now playable
 
@@ -1381,12 +1382,21 @@ In the order a captain meets it.
   last seen and the mark turns up there.
 - **The Staple says whose monopoly a good is**, and whether patrols will
   take it off this captain in the Home Roads. A seizure is told to the
-  captain in full; it used to be sent and never shown.
+  captain in full; it used to be sent and never shown. The Court then allows
+  two minutes to settle the composition alongside before it posts for it,
+  counted down beside the purse, and nothing fires on her in that time.
 - **An accident is an accident.** A few stray rounds across a lawful hull do
   not post a captain. A captain who is posted can pay the Court on the way
   alongside, with the sum shown before the key.
 - **The world moves when nobody is watching.** Berths make and eat, freight
   sails, rocks grow back and the Bourse holds its prices at the real clock.
+- **A draught can be taken out on the range and brought back**, from any
+  berth. It could not, from any berth but the Bourse: coming back ended on
+  the "no link" screen. Losing a fight out there is said in the range's own
+  line and the bout starts again; it used to raise the Hall's panel for a
+  loss that had not happened.
+- **A plotted course is cleared on arriving at it.** The glass went on
+  offering "J to spool" for the system the hull was already in.
 
 ### How to run it
 
@@ -1414,6 +1424,13 @@ And how fights and arrivals come out, after changing anything they depend on:
 pnpm arena
 ```
 
+And a seizure, end to end, which takes about two and a half minutes because
+it sits out the time the Court allows:
+
+```bash
+pnpm verify:seizure
+```
+
 ### What the audit found, and what was done
 
 Fourteen findings from a read-only audit that ran the game's own flight
@@ -1426,7 +1443,7 @@ anything was changed.
 | 1 | The economy did not move at the real ten-second tick: drift, freight and rock regrowth each rounded a tick's fraction to nothing | Fixed, with tests at short ticks; the drift test changes 0 of the galaxy's stockpiles without the fix |
 | 2 | 84 to 162 seconds from a lane to a berth, three quarters of a trade leg | Fixed: 4,500 units short of the principal berth, about 22 seconds |
 | 3 | Most of the Factor's board lost money or could not be finished | Fixed for carriage, passage and bounties. Escorts are as they were: they settle when their clock runs out wherever the captain is |
-| 4 | The one paying good at the first berth is contraband, sold with no warning; seizure was silent | Told at the Staple and on seizure; the rule itself is the spec's and stands. Patrols still stand at a system's first berth only |
+| 4 | The one paying good at the first berth is contraband, sold with no warning; seizure was silent | Told at the Staple and on seizure; the rule itself is the spec's and stands. A seizure is a fine for two minutes before it is a warrant (see the closing sweep). Patrols still stand at a system's first berth only |
 | 5 | NPCs fired from off screen, could not hit a crossing hull, froze at close range, hunted without limit | Fixed and measured (`tuning.npc`) |
 | 6 | The starter died to a bridge kill at two thirds of its paper strength | Fixed: bridges 320/520/360 |
 | 7 | One stray round posted a captain; a posted captain could not pay in the Home Roads | Fixed. The size of the composition is unchanged |
@@ -1456,6 +1473,73 @@ test and the Bourse line was a one-off run of the world at its real clock.
 | Every catalogue hull on the berth's helm | arrives from 900, 4,500 and 12,000 units without overshooting |
 | Idle Bourse, six hours at the real clock | listings between 0.75 and 1.35 of their opening price, most within a tenth; one (Reprisal Ordnance) spiked to 1.97 in the first hour of a new world and came back |
 
+### The closing sweep, 2026-11-29
+
+Every check, both scripted sessions, the soak, the arena and every capture
+were run on the finished pass. One capture of forty-five failed, and reading
+that failure and the pictures the other forty-four had taken found more than
+the forty-four passes had: eight faults in the game (seven in the table, and
+one read in the code beside the first) and six in the tools. None of the
+game's had a failing test, because nothing was looking.
+
+In the game:
+
+| Found | From | Done |
+|---|---|---|
+| A patrol that seized a hold opened fire on the hull at once. Putting seizures through the same door as every other composition, earlier in this pass, had posted the captain on the spot | The failed capture: a seeded captain photographed fined, shot at and out of reach | A seizure allows 120 seconds to settle alongside before the Court posts for it (`law.seizureGraceSeconds`), kept by account so it follows a captain down a lane, counted down beside the purse. `Court`, with tests |
+| The client held an empty name for the system it was in, for the whole of every session: it read the room's state before the first state arrives | The jump's frames, still offering "J to spool" for the system just reached | It records the system each room was joined for. Reverting the fix and running the late session gives the "no link" screen on coming back off the range at Quorum; with it, 29 of 29 |
+| Losing on the range raised the Hall's panel: a claim being read, a starter hull on its way | The range capture, which had never before been lost | The range says it in its own line; no panel, no shore held |
+| A hull handed back on the range was put under the guns that had just killed it, and lasted seconds | The frames after that loss | Handing her back starts the bout again; `verify:range` measures it (1,400 units off when handed back, 1,252 when the bout opened) |
+| Out of a lane the white lifted onto an empty sky, and the far system arrived afterwards all at once | A recording of the jump | The cover is held until the scene has drawn a frame; the white is its own layer and goes after a third of a second |
+| Two bearings on one line were printed through each other; the range hung bearings to berths 25,000 units off and L flew the draught under trial toward one | The range's frames | Labels step a row apart, with tests; no berths and no helm on the range |
+| "Kessler & Daughters's", on the notice a patrol leaves, the Staple's monopoly tag and a seal's label | The seized capture | One `possessive()`, with tests |
+
+A berth also took a posted captain's composition and then told them they
+were barred; the order is swapped, so a refusal moves no marks.
+
+In the tools:
+
+| Found | Done |
+|---|---|
+| `tools/harness` stood seeded captains on a written-out spiral: the fifth at a berth was 151 units off its surface, in reach at 420 and out of it at 110. The same mistake as the mining and boarding checks, a third time | They stand where the game puts a captain, spaced by a fraction of the boarding reach; the seed refuses a berth it cannot stand them round |
+| A captain seeded into a hull kept a new captain's ticket, so the late session flew a ten-wide hull on a warrant for eight | The seed grants the least warrant the game's survey passes the hull under |
+| `offers` carried Alloy and Leaf through the Home Roads; `posted` passed one night on a hull another screen had left 24 units away and failed the next on a patrol at 537 | Lawful goods; a seeded, named mark beside the gunner |
+| The landing's eight frames were eight photographs of the berth: one screenshot here takes 1.9 seconds and the approach is 2.2 | `cast`: the browser's own recording through the motion, failing if it holds fewer than two frames of it. The landing and the jump are both recorded |
+| A still settled on `.hud`, which is on the page before the sky is | Every still waits for the flight view to have finished opening |
+| Nothing ran a patrol scan end to end, or came back off the range through the real client | `pnpm verify:seizure` (17 checks); the late session's range round trip |
+
+Its first run seeded the licensed captain exactly on the line and watched a
+patrol take their Leaf: standing drifts toward nothing every ten seconds, so
+a captain exactly at 150 is a smuggler by the next scan. That is the rule
+working, and the check now seeds a day's drift above it.
+
+What was run on the final tree, and what it said:
+
+| | |
+|---|---|
+| `pnpm check` | exit 0: 747 tests in 42 files |
+| `pnpm verify` | both clients predicted cleanly and saw each other fly |
+| `verify:authority`, `:persistence`, `:travel` | 6 of 6 each |
+| `verify:trade` | 8 of 8 |
+| `verify:yard` | 24 of 24 |
+| `verify:bourse` | 17 of 17 |
+| `verify:convoy` | 25 of 25 |
+| `verify:standing` | 11 of 11 |
+| `verify:mining` | 21 of 21 |
+| `verify:boarding` | 26 of 26 |
+| `verify:loss` | 16 of 16 |
+| `verify:orders` | 24 of 24 |
+| `verify:range` | 16 of 16 |
+| `verify:admin` | 13 of 13 |
+| `verify:seizure` | 17 of 17 |
+| `pnpm play:new` | 14 of 14 |
+| `pnpm play:late` | 29 of 29 |
+| `pnpm sim` | worst p99 server tick 0.72 ms against a 4 ms budget; no tick over 33 ms |
+| `pnpm sim -- --fight` | worst p99 1.27 ms; no tick over 33 ms |
+| `pnpm arena` | the balance table above, to the figure |
+| `pnpm shots` | 47 of 47 screens, about 17 minutes |
+| `pnpm build` | client and server; main bundle 1,326 kB, 405 kB gzipped |
+
 ### Known issues
 
 - **Nothing here has been flown by a person.** Every figure above is from the
@@ -1481,3 +1565,18 @@ test and the Bourse line was a one-off run of the world at its real clock.
   real GPU is as unverified as it was. `docs/HUMAN_TODO.md`, section 3.
 - **Open from the audit**: findings 8, 11 (fuel price and stranding), 12 and
   the freighter fountain in 9; escorts in 3; patrols at second berths in 4.
+- **Two minutes on a seizure is a reading of the spec, not its wording.** It
+  says "confiscation and a composition" for smuggling and keeps "patrols
+  engage" for firing on traffic; the game has one figure for both. It is one
+  tuning value to put back. `docs/HUMAN_TODO.md`, section 5.
+- **The time the Court allows is not written to the database.** A server
+  restart inside it posts the captain at once.
+- **The notice that posts a captain names the sum at that moment** and stays
+  on the glass while the chip beside the purse goes on counting: a captain
+  who keeps firing reads "set at 630" under "1,512 owing".
+- **The landing's iris repaints the whole glass every frame of the 2.2
+  seconds.** Under software rasterisation here that is about three frames a
+  second for the length of the approach. On a GPU it should be nothing, and
+  it is as unmeasured there as everything else is.
+- **The range's line keeps the last thing it said.** "Force Majeure took her
+  apart" stands through the next bout until something else replaces it.

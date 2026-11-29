@@ -178,11 +178,7 @@ export class RangeRoom extends Room<{
       }
       if (message.against !== '') this.sparring = message.against;
 
-      for (const [id] of [...this.state.ships]) {
-        if (id !== client.sessionId) this.removeHull(id);
-      }
-      this.mend(client.sessionId);
-      for (let i = 0; i < SPAR_COUNT; i++) this.spawnSpar();
+      this.again(client.sessionId);
 
       return { against: this.sparring, count: SPAR_COUNT };
     }),
@@ -332,6 +328,24 @@ export class RangeRoom extends Room<{
     this.spawnHull(sessionId, this.design, this.flying, false, this.licence);
   }
 
+  /**
+   * Start the bout again: her sound at the centre, and what is up against
+   * her stood off afresh.
+   *
+   * A hull taken apart was handed back where it began with the hulls that
+   * had done it left where they were, which was on top of it: sound for
+   * about as long as it takes two guns already laid on a point to fire. The
+   * second go has to open the way the first one did, or the only thing the
+   * range teaches after the first loss is that it has been lost.
+   */
+  private again(sessionId: string): void {
+    for (const [id] of [...this.state.ships]) {
+      if (id !== sessionId) this.removeHull(id);
+    }
+    this.mend(sessionId);
+    for (let i = 0; i < SPAR_COUNT; i++) this.spawnSpar();
+  }
+
   private writeOff(id: string, killedBy: string): void {
     const ship = this.state.ships.get(id);
     if (!ship) return;
@@ -347,12 +361,31 @@ export class RangeRoom extends Room<{
       y: ship.y,
       blueprint: ship.blueprint,
     });
+
+    // The captain's own hull, and not one of the hulls put up against it.
+    // Said on the range's own line, because nothing else is going to say it
+    // truthfully: the sky's word for this is a loss, an underwriter and a
+    // starter hull at the last berth, and out here there is none of the
+    // three. She is handed back sound in a moment and the line says so.
+    if (!this.pilots.has(id)) {
+      const by = this.state.ships.get(killedBy)?.callsign ?? '';
+      this.clients.get(id)?.send('range', {
+        flying: this.named,
+        against: this.sparring,
+        problems: [],
+        note:
+          `${by === '' ? 'She came apart' : `${by} took her apart`}. ` +
+          'Nothing out here is real: she is handed back sound.',
+      });
+    }
   }
 
   // --- The tick ------------------------------------------------------------
 
   private step(ctx: StepContext): void {
     const now = this.clock.elapsedTime;
+    /** The captain's wreck, when it has lain there long enough to be handed back. */
+    let handBack: string | undefined;
 
     for (const [id, ship] of this.state.ships) {
       const runtime = this.runtimes.get(id);
@@ -369,7 +402,8 @@ export class RangeRoom extends Room<{
             this.removeHull(id);
             this.spawnSpar();
           } else {
-            this.mend(id);
+            // Once the hulls have all been stepped: it clears the sky.
+            handBack = id;
           }
         }
         continue;
@@ -384,6 +418,8 @@ export class RangeRoom extends Room<{
       this.combat.defend(id, ship, runtime);
       this.regenerateShield(ship, runtime, ctx.dt, now);
     }
+
+    if (handBack !== undefined) this.again(handBack);
 
     this.combat.step(ctx.dt, ctx.tick);
     this.combat.stepCanisters(ctx.dt);

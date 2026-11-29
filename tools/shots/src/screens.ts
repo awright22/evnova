@@ -8,6 +8,7 @@
 import type { Page } from 'playwright';
 
 import type { SeedSpec } from '@marque/harness/seed';
+import { ECONOMY_INTERVAL_MS, content } from '@marque/shared';
 
 export interface Screen {
   readonly name: string;
@@ -97,6 +98,28 @@ export interface Screen {
    * metronome; what matters is that the whole sequence is covered.
    */
   readonly frames?: { readonly count: number; readonly everyMs: number };
+  /**
+   * Record the glass through something that is over quickly, and keep
+   * `count` frames of it, evenly spaced.
+   *
+   * For motion shorter than a machine takes to photograph. A screenshot is
+   * a round trip to the page and a read-back of the whole picture, and under
+   * software rasterisation one of them took 1.9 seconds: the approach to a
+   * berth is 2.2, so its eight "frames" were eight photographs of the berth
+   * it ends at, under the landing's name. A recording is the browser's own
+   * stream of what it has just drawn, and costs the page nothing it was not
+   * already doing.
+   *
+   * `through` is run with the recording going. It does whatever sets the
+   * thing off, calls `from()` at the moment it starts so that what came
+   * before is left out, and returns when it is over. Taken after `act`,
+   * which is for getting to where it can be set off. If the recording holds
+   * fewer than two frames of it the capture fails and says how many.
+   */
+  readonly cast?: {
+    readonly count: number;
+    readonly through: (page: Page, from: () => void) => Promise<void>;
+  };
 }
 
 /**
@@ -147,6 +170,30 @@ interface HarnessWindow {
       };
     };
   };
+}
+
+/**
+ * The room, published on the page, or an error that says it is not.
+ *
+ * A capture that waits on the room's state is waiting on `?harness=1` in
+ * its own path. Left off, the wait has nothing to read and runs out as a
+ * selector timeout twenty seconds later, which says nothing about why: the
+ * landing capture did exactly that the first time it was moved off a
+ * timer.
+ */
+async function requireHarness(page: Page, screen: string): Promise<void> {
+  const published = await page
+    .waitForFunction(
+      () => (globalThis as unknown as HarnessWindow).__marqueHarness?.room !== undefined,
+      undefined,
+      { timeout: 10_000 },
+    )
+    .then(() => true, () => false);
+  if (!published) {
+    throw new Error(
+      `${screen}: the page does not publish its room. Its path needs harness=1, or the client has not joined one`,
+    );
+  }
 }
 
 /** Hold a key for a while, so the capture catches the ship actually moving. */
@@ -413,6 +460,9 @@ async function engageNearest(
   // has no shield left to lose.
   let shieldAtStart = first.markShield;
   let hpAtStart = first.markHp;
+  // And what the gunner's own hull had, for the same question asked the
+  // other way round.
+  const ownHpAtStart = first.ownHp;
 
   // The trigger stays down for the whole engagement, so every pass through
   // the bearing puts rounds on the mark. Holding a key and watching the world
@@ -558,10 +608,21 @@ async function engageNearest(
       // apart, and the capture gets rounds in flight at something off the
       // edge of the screen. A sixth of the mark's structure is long enough
       // to have closed and still mid-exchange, with the trigger down.
+      //
+      // Or a share of the gunner's own. A fight is in progress when rounds
+      // are telling either way, and since the hulls put up against a draught
+      // learned to hit one, two of them take a starter apart in less time
+      // than this gunner takes a sixth off either: the range capture ran its
+      // thirty seconds, lost, and photographed the hull the range had just
+      // handed back, alone in an empty sky.
       if (
         options.untilHit
         && now
-        && (now.markShield < shieldAtStart - 1 || now.markHp < hpAtStart * 0.84)
+        && (
+          now.markShield < shieldAtStart - 1
+          || now.markHp < hpAtStart * 0.84
+          || now.ownHp < ownHpAtStart * 0.84
+        )
       ) {
         return true;
       }
@@ -1210,27 +1271,70 @@ export const SCREENS: readonly Screen[] = [
     settle: '.hud',
     settleMs: 900,
     act: async (page) => {
+      await requireHarness(page, 'jump');
       await page.keyboard.press('KeyM');
       await page.waitForSelector('.chart', { timeout: 20_000 });
       await page.waitForTimeout(400);
-      await page.keyboard.press('Enter');
-      await page.waitForSelector('.hud__travel--spooling', { timeout: 20_000 });
-      // The frames start late in the spool and run on through the lane and
-      // out the far side. From the server's own progress and not from a
-      // timer: a capture is slow and uneven here, and a timer set for this
-      // box started the run after the jump was over.
-      await page.waitForFunction(
-        () => {
-          const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
-          const own = harness?.room.state.ships.get(harness.room.sessionId);
-          return own !== undefined && own.jumpProgress >= 0.7;
-        },
-        undefined,
-        { timeout: 20_000, polling: 30 },
-      );
     },
-    // As fast as they can be taken: the whole thing is over in two seconds.
-    frames: { count: 10, everyMs: 0 },
+    cast: {
+      count: 10,
+      through: async (page, from) => {
+        const left = await page.evaluate(
+          () => (globalThis as unknown as HarnessWindow).__marqueHarness?.room.state.systemId ?? '',
+        );
+        await page.keyboard.press('Enter');
+        // From late in the spool, by the server's own progress and not by a
+        // timer: a timer set for this box started after the jump was over.
+        await page.waitForFunction(
+          () => {
+            const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
+            const own = harness?.room.state.ships.get(harness.room.sessionId);
+            return own !== undefined && own.jumpProgress >= 0.7;
+          },
+          undefined,
+          { timeout: 30_000, polling: 30 },
+        );
+        from();
+        // Through the white and the lane, and until the far sky is up: a
+        // different system on the wire, with this hull in it, and then the
+        // third of a second the sky takes to come out of white.
+        await page.waitForFunction(
+          (was: string) => {
+            const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
+            const room = harness?.room;
+            return (
+              room !== undefined
+              && room.state.systemId !== ''
+              && room.state.systemId !== was
+              && room.state.ships.get(room.sessionId) !== undefined
+            );
+          },
+          left,
+          { timeout: 30_000, polling: 50 },
+        );
+        // And until the view has opened onto it. By the cover's own state
+        // and not by a timer: the sky is drawn before the cover lifts, and
+        // how long that takes is this machine's business.
+        await page.waitForFunction(
+          () => {
+            const doc = (globalThis as unknown as {
+              document: { querySelector(selector: string): unknown };
+              getComputedStyle(element: unknown): { opacity: string };
+            });
+            const cover = doc.document.querySelector('.flight__entry--arrival') as
+              | { classList: { contains(name: string): boolean } }
+              | null;
+            return (
+              cover !== null
+              && cover.classList.contains('flight__entry--open')
+              && Number(doc.getComputedStyle(cover).opacity) < 0.02
+            );
+          },
+          undefined,
+          { timeout: 30_000, polling: 50 },
+        );
+      },
+    },
   },
   {
     name: 'lane',
@@ -1246,17 +1350,24 @@ export const SCREENS: readonly Screen[] = [
   {
     name: 'land',
     description:
-      'Coming alongside, frame by frame: the camera leaning in on the berth, the iris '
-      + 'closing on the hull, and the berth opening behind it.',
+      'Coming alongside, frame by frame: the camera leaning in on the berth, the hull going '
+      + 'down onto its world, the iris closing on it, and the berth opening behind it.',
     path: '/?callsign=Coming%20Alongside',
     settle: '.hud',
     settleMs: 900,
     act: async (page) => {
       await page.waitForSelector('.hud__travel', { timeout: 20_000 });
-      await page.keyboard.press('KeyL');
-      await page.waitForSelector('.hud__travel--landing', { timeout: 20_000 });
     },
-    frames: { count: 8, everyMs: 0 },
+    cast: {
+      count: 8,
+      through: async (page, from) => {
+        await page.keyboard.press('KeyL');
+        from();
+        // Until the berth is up, and a moment of it after.
+        await page.waitForSelector('.port', { timeout: 20_000 });
+        await page.waitForTimeout(500);
+      },
+    },
   },
   {
     name: 'port-hub',
@@ -1549,6 +1660,48 @@ export const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: 'range-lost',
+    description:
+      'A draught taken apart on the range, across the four seconds after it: the wreck, the '
+      + "range's own line saying who did it and that she is handed back, and her sound again "
+      + 'under the same banner. No panel from the Hall, because nothing out here was lost.',
+    path: '/?callsign=Proving&harness=1',
+    settle: '.hud',
+    settleMs: 900,
+    act: async (page) => {
+      await requireHarness(page, 'range-lost');
+      await page.waitForSelector('.hud__travel', { timeout: 20_000 });
+      await page.keyboard.press('KeyL');
+      await page.waitForSelector('.port', { timeout: 20_000 });
+
+      await page.click('.port__service-list button:text("Open the Yard")');
+      await page.waitForSelector('.grid', { timeout: 20_000 });
+      await page.waitForTimeout(600);
+
+      await page.click('button:text("Take her out")');
+      await page.waitForSelector('.range', { timeout: 30_000 });
+      await page.waitForSelector('.hud', { timeout: 20_000 });
+
+      // Nothing is flown. Two hulls are put up against her and she is left
+      // to them, which is the one way to be sure of the subject; how long
+      // they take over it is theirs to decide, so it is waited for on the
+      // hull's own state. Three minutes is several times what two Force
+      // Majeures need for a starter that does not answer.
+      await page.waitForFunction(
+        () => {
+          const harness = (globalThis as unknown as HarnessWindow).__marqueHarness;
+          const own = harness?.room.state.ships.get(harness.room.sessionId);
+          return own !== undefined && own.destroyedAt > 0;
+        },
+        undefined,
+        { timeout: 180_000, polling: 50 },
+      );
+    },
+    // Past the two and a half seconds a wreck lies there before she is
+    // handed back, so the last frames are of the sound hull.
+    frames: { count: 8, everyMs: 550 },
+  },
+  {
     name: 'stamp',
     description:
       'The stamp, frame by frame: the control presses, the seal strikes at 108% with an '
@@ -1699,7 +1852,13 @@ export const SCREENS: readonly Screen[] = [
     seed: {
       callsign: 'Supercargo Three',
       at: 'countinghouse',
-      cargo: { alloy: 180, leaf: 40, provisions: 60 },
+      // Nothing a charter holds the carriage of. This berth is in the Home
+      // Roads, where Alloy and Leaf are the Thirty's and the House's, and
+      // the hold used to be a hundred and eighty of one and forty of the
+      // other: a patrol within hail scans one hull in three every ten
+      // seconds, so one run in a few photographed a captain whose parcel had
+      // just been taken off them and who was being fired on for the fine.
+      cargo: { machinery: 180, circuitry: 40, provisions: 60 },
       designs: ['Prudent Return', 'Short Measure'],
     },
     // Somebody to hand it to, standing at the same berth. Nothing else will
@@ -1776,6 +1935,34 @@ export const SCREENS: readonly Screen[] = [
     },
   },
   {
+    name: 'seized',
+    description:
+      'A hold taken by a patrol in the Home Roads: the notice in full, and the composition '
+      + 'beside the purse in amber with the time the Court allows on it counting down, where '
+      + 'the posted chip would stand.',
+    path: '/?callsign=Short%20Weight',
+    settle: '.hud',
+    settleMs: 900,
+    // The House's good, off the berth the Home Roads' patrols stand at, and
+    // no standing to carry it with.
+    seed: { callsign: 'Short Weight', at: 'the-bourse', cargo: { leaf: 12 } },
+    act: async (page) => {
+      // A patrol scans one hull in a few on each turn of the world, so this
+      // is waited for on the glass and for as many turns as make missing it
+      // by bad luck one run in a hundred thousand. Both figures are the
+      // game's: at 0.35 a turn that is twenty-seven turns, and most runs see
+      // it inside three.
+      const { scanChance } = content().tuning.letters;
+      const turns = Math.max(10, Math.ceil(Math.log(1e-5) / Math.log(1 - scanChance)));
+      await page.waitForSelector('.hud__posted--allowed', {
+        timeout: turns * ECONOMY_INTERVAL_MS,
+      });
+      // The notice fades up after the chip.
+      await page.waitForSelector('.hud__refusal--news', { timeout: 5000 });
+      await page.waitForTimeout(500);
+    },
+  },
+  {
     name: 'posted',
     description:
       'Posted by the Prize Court: the composition owing beside the purse, after firing on lawful traffic in the Home Roads.',
@@ -1783,15 +1970,40 @@ export const SCREENS: readonly Screen[] = [
     settle: '.hud',
     settleMs: 1500,
     bots: 2,
+    seed: { callsign: 'Barratry', at: 'the-bourse' },
+    // Somebody lawful to fire on, and a hull's length away.
+    //
+    // This took whatever was nearest. The Court no longer posts for a stray
+    // round — it adds up what one hull takes from one captain over ten
+    // seconds and enters nothing under about four rounds — and a gunner
+    // steered through a browser from another process does not hold a mark
+    // five hundred units off well enough to put four into it in ten seconds:
+    // it sawed across a patrol at 537 for ninety seconds and landed three.
+    // The run before that passed because the captain from the chat capture
+    // happened to have been left twenty-four units away. So the mark is
+    // seeded, named, and stood where the game stands two captains off one
+    // berth, which is close enough that any facing hits.
+    companions: [
+      {
+        seed: { callsign: 'Lawful Occasion', at: 'the-bourse' },
+        act: async (page) => {
+          await page.waitForSelector('.hud', { timeout: 120_000 });
+        },
+      },
+    ],
     act: async (page) => {
       // Fire on a lawful hull in a secured system. The Court notices.
       await page.keyboard.press('Tab');
       await page.waitForTimeout(300);
+      // The chip for a captain the Court has posted, and not the amber one
+      // for a composition it is still allowing time on: firing on somebody
+      // is allowed none.
+      const POSTED = '.hud__posted:not(.hud__posted--allowed)';
       // A generous window: this runs after a dozen other captures, with bot
       // traffic in the system and software rasterisation under it all, so the
       // frame loop and every round trip to the page are slower than they look.
-      await engageNearest(page, 90, { untilSelector: '.hud__posted' });
-      await page.waitForSelector('.hud__posted', { timeout: 30_000 });
+      await engageNearest(page, 90, { mark: 'Lawful Occasion', untilSelector: POSTED });
+      await page.waitForSelector(POSTED, { timeout: 30_000 });
       await page.waitForTimeout(800);
     },
   },

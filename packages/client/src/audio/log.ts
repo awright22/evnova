@@ -176,6 +176,9 @@ export const FEEDBACK_SOUNDS: Record<string, readonly SoundName[]> = {
   'Commission complete': ['commission'],
   'Chat message': ['chat'],
   'Player enters system': ['contact'],
+  // A fine before it is a warrant: the refusal's tone, and the alert kept for
+  // the moment the time allowed on it runs out.
+  'A hold seized by a patrol': ['refused'],
   'Posted by the Prize Court': ['posted'],
   'Cutting rock': ['beam'],
   'Hold filled while cutting': ['beam'],
@@ -186,6 +189,8 @@ export const FEEDBACK_SOUNDS: Record<string, readonly SoundName[]> = {
   'Position closed out by the Bourse': ['called'],
   // The table says so in as many words: the range makes no ceremony.
   'Taken out on the range': [],
+  // A wreck out there sounds like a wreck. What is different is what follows.
+  'Taken apart on the range': ['explosionSmall', 'explosionLarge'],
   'A claim settled': ['claim'],
   'Hover any control': ['hover'],
   'Press any control': ['select'],

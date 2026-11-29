@@ -12,7 +12,7 @@
 
 import { useId } from 'react';
 
-import { sealGeometry, sealOf } from '@marque/shared';
+import { possessive, sealGeometry, sealOf } from '@marque/shared';
 
 import './seal.css';
 
@@ -68,7 +68,7 @@ export function Seal({
       width={size}
       height={size}
       role="img"
-      aria-label={name !== undefined ? `${name}'s seal` : 'a seal'}
+      aria-label={name !== undefined ? `${possessive(name)} seal` : 'a seal'}
       style={{ color: ink }}
     >
       {name !== undefined && (

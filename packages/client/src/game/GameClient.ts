@@ -61,6 +61,15 @@ export interface Purse {
   draught: string;
   licence: string;
   composition: number;
+  /**
+   * When the time the Prize Court allows on a composition runs out, on this
+   * machine's own clock (`performance.now()`), or 0 when it allows none.
+   *
+   * The server sends what is left as a length, and it is turned into a
+   * moment here on arrival: the two machines' clocks do not agree, and a
+   * countdown has to be drawn on the one the captain is looking at.
+   */
+  settleBy: number;
   jumpCost: number;
   system: string;
   landedPort: string;
@@ -75,6 +84,7 @@ const EMPTY_PURSE: Purse = {
   draught: '',
   licence: 'open-ticket',
   composition: 0,
+  settleBy: 0,
   jumpCost: 1,
   system: '',
   landedPort: '',
@@ -596,23 +606,66 @@ export class GameClient {
         SystemState,
       );
 
-      this.attach(room);
+      this.attach(room, destination);
     } catch (error) {
       this.fail(error);
     }
   }
 
-  private attach(room: Room<unknown, SystemState>): void {
+  /**
+   * Take up a room that has just been joined.
+   *
+   * `systemId` is the system it was asked for by, and it is the only thing
+   * here that knows which one this is. The room's own state does not, yet: a
+   * join resolves on the server's handshake, which is before the client has
+   * acknowledged it and so before the first state has been sent, and what is
+   * in `room.state` at this point is the schema's defaults. This read
+   * `room.state.systemId` and so held an empty string for the whole of every
+   * session. Three things were wrong because of it and nothing said so:
+   *
+   * - a course was never cleared on arriving at it, so the glass went on
+   *   offering "J to spool" for the system the hull was in, and J asked the
+   *   server for a lane from a system to itself;
+   * - a draught was taken out onto a range that had been told it was
+   *   nowhere, and drew the first system's sky whatever berth it left from;
+   * - and coming back off the range asked to join the system with no name,
+   *   which the server matches to a room of its own: a second copy of the
+   *   first system with nobody else in it for a captain who lives there,
+   *   and a refusal for one who lives anywhere else.
+   *
+   * Left out for the range, which is not a place: the captain is still
+   * where they were, and that is where coming back has to take them.
+   */
+  private attach(room: Room<unknown, SystemState>, systemId?: string): void {
     this.room = room;
     exposeToHarness(room);
-    this.systemId = room.state.systemId;
+    if (systemId !== undefined && systemId !== '') this.systemId = systemId;
     // Arriving somewhere clears the course that brought us here.
     if (this.course === this.systemId) this.course = undefined;
+    // And the server's own word for it, when the first state has come. It
+    // has only ever agreed — rooms are matched on the system asked for and a
+    // captain is refused at any other — but it is the authority, and a
+    // record that was wrong for this long is worth checking against it.
+    if (systemId !== undefined) {
+      room.onStateChange.once((state) => {
+        if (this.room !== room || state.systemId === '' || state.systemId === this.systemId) return;
+        this.systemId = state.systemId;
+        if (this.course === this.systemId) this.course = undefined;
+        this.emit();
+      });
+    }
     this.epoch++;
     this.mode = { kind: 'flight' };
 
     room.onMessage('purse', (payload) => {
-      this.purse = { ...this.purse, ...(payload as Partial<Purse>) };
+      const { grace, ...rest } = payload as Partial<Purse> & { grace?: number };
+      this.purse = {
+        ...this.purse,
+        ...rest,
+        // Absent on a purse from a server that does not say: leave what is
+        // already known alone rather than calling it nothing.
+        ...(grace === undefined ? {} : { settleBy: grace > 0 ? performance.now() + grace : 0 }),
+      };
       this.emit();
     });
 
@@ -868,7 +921,11 @@ export class GameClient {
   ): Promise<void> {
     if (this.disposed) return;
 
-    const from = this.systemId;
+    // Where the captain is, so the range can draw that system's sky and so
+    // coming back knows where back is. The purse carries it from the first
+    // message of a session, for the moment before a room has been taken up.
+    const from = this.systemId || this.purse.system;
+    if (this.systemId === '') this.systemId = from;
     const previous = this.room;
     this.room = undefined;
     this.range = { flying: '', against: against ?? '', note: '', problems: [] };
@@ -907,7 +964,10 @@ export class GameClient {
     if (!this.onRange) return;
     this.onRange = false;
     this.range = undefined;
-    await this.transferTo(this.systemId);
+    // Never by an empty name: the server matches rooms on it, and "the
+    // system called nothing" is a room of its own. With nothing known, the
+    // join asks the captain's row where they are.
+    await this.transferTo(this.systemId === '' ? undefined : this.systemId);
   }
 
   /** Put something else up against the draught under test. */
@@ -924,7 +984,7 @@ export class GameClient {
    * few frames, which would show the lane as a flicker. The hull is in
    * neither room while it is held, so nothing can happen to it there.
    */
-  private async transferTo(systemId: string, holdMs = 0): Promise<void> {
+  private async transferTo(systemId: string | undefined, holdMs = 0): Promise<void> {
     const previous = this.room;
     this.room = undefined;
     // Between rooms there is no sky to show. A lane has its own view; any

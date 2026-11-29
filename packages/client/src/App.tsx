@@ -704,6 +704,7 @@ function Sky({
               purse={purse}
               notice={snapshot.notice}
               noticeIsNews={snapshot.noticeIsNews}
+              onRange={snapshot.range !== undefined}
               course={snapshot.course}
               courseName={
                 snapshot.course === undefined

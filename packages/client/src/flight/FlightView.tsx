@@ -67,10 +67,20 @@ export interface FlightViewProps {
     jumpCost: number;
     /** Marks the Prize Court has against this captain. */
     composition: number;
+    /** When its allowance on that runs out, by `performance.now()`; 0 for none. */
+    settleBy?: number;
   };
   readonly notice: string | undefined;
   /** Whether that notice is something the world said, and not a refusal. */
   readonly noticeIsNews?: boolean;
+  /**
+   * Whether this sky is the range.
+   *
+   * A hull that comes apart out there is handed back sound and nothing is
+   * lost with it, so none of what a loss sets in motion may start: no panel
+   * from the Hall, no shore held, no starter hull spoken of.
+   */
+  readonly onRange?: boolean;
   /** The system the captain has plotted for, if any. J spools for it. */
   readonly course: string | undefined;
   /** The plotted system's in-world name, for the instruments. */
@@ -123,6 +133,7 @@ export function FlightView({
   purse,
   notice,
   noticeIsNews,
+  onRange,
   course,
   courseName,
   onLand,
@@ -142,6 +153,8 @@ export function FlightView({
   const veilRef = useRef<HTMLDivElement | null>(null);
   /** Where the bearings are hung: chevrons toward what is off the glass. */
   const bearingsRef = useRef<HTMLDivElement | null>(null);
+  /** What the view opens from: held shut until there is a sky behind it. */
+  const entryRef = useRef<HTMLDivElement | null>(null);
   /**
    * How this view opens, settled when it does: the shell's idea of where the
    * captain came from moves on as soon as they are here, and the opening must
@@ -172,6 +185,8 @@ export function FlightView({
     propellantCapacity: 0,
     marks: 0,
     composition: 0,
+    posted: false,
+    settleIn: 0,
     wreck: false,
     spoolingTo: '',
     course: '',
@@ -231,6 +246,7 @@ export function FlightView({
     purse,
     notice,
     noticeIsNews,
+    onRange,
     course,
     courseName,
     onLand,
@@ -243,6 +259,7 @@ export function FlightView({
     purse,
     notice,
     noticeIsNews,
+    onRange,
     course,
     courseName,
     onLand,
@@ -276,6 +293,29 @@ export function FlightView({
     /** Beams that were sounding last frame, so the ones that stopped are let go. */
     const heldBeams = new Set<string>();
     let frame = 0;
+    /**
+     * Let the view open: once, when there is a sky to open onto.
+     *
+     * The white a lane leaves, the iris off a berth and the dark of the link
+     * each lift to show the sky, and each used to start lifting the moment
+     * the view was mounted. The sky is not there yet at that moment: the
+     * worlds and the backdrop are baked first, which is a fraction of a
+     * second on a good machine and more than the whole fade on a poor one.
+     * A recording of a jump on this one showed the white lift onto nothing
+     * and the far system arrive afterwards, all at once. So the opening is
+     * held shut until the scene has drawn a frame with the hull in it.
+     */
+    let opened = false;
+    const open = (): void => {
+      if (opened) return;
+      opened = true;
+      const entry = entryRef.current;
+      entry?.classList.remove('flight__entry--held');
+      entry?.classList.add('flight__entry--open');
+    };
+    // And not for ever. If the sky has not come in this long something is
+    // wrong, and whatever the view has to say about it is under the cover.
+    const openAnyway = setTimeout(open, ENTRY_HELD_MS);
     /** The lane being spooled for on the last frame, for the spool's edges. */
     let lastSpoolTo = '';
     let lastSpoolProgress = 0;
@@ -511,7 +551,15 @@ export function FlightView({
           killedBy: string;
         };
 
-        if (event.id === session!.sessionId) {
+        // On the range a wreck is a lesson: the explosion below is all of
+        // it, and the range's own line says she is handed back. The Hall's
+        // panel came up out there as it does anywhere — "Underwriters' Hall
+        // is reading the file", "a starter hull is being brought up" — and
+        // sat waiting for a claim that was never coming, under a banner
+        // saying that nothing out here is real. Nobody had seen it, because
+        // until the hulls put up against a draught could hit one, nobody had
+        // lost.
+        if (event.id === session!.sessionId && liveRef.current.onRange !== true) {
           // Death has a designed state, not a blank screen. The figures come
           // from the Hall in a `claim` of its own a moment later; what is
           // known straight away is where it happened and who did it.
@@ -643,9 +691,17 @@ export function FlightView({
         }
 
         // The nearest berth within reach, which is what L lands at.
+        //
+        // There is none on the range. It stands off in the captain's own
+        // system so that the sky is theirs, and deliberately twenty-odd
+        // thousand units from any berth so that nothing out there can be
+        // landed at; but the berths were still counted, so the glass hung
+        // two bearings to them over the fight and L set the helm for one,
+        // flying the draught under trial out of the trial.
+        const berths = liveRef.current.onRange === true ? [] : system.ports;
         let nearestBerth: { id: string; name: string; distance: number } | undefined;
         if (self) {
-          for (const port of system.ports) {
+          for (const port of berths) {
             const distance = Math.hypot(port.x - self.x, port.y - self.y) - port.radius;
             if (!nearestBerth || distance < nearestBerth.distance) {
               nearestBerth = { id: port.id, name: port.name, distance };
@@ -855,6 +911,8 @@ export function FlightView({
           beams,
           rocks,
         );
+        // The sky is on the glass, with the hull in it: let the view open.
+        open();
 
         engine?.setThrottle(session.currentThrottle);
 
@@ -888,6 +946,16 @@ export function FlightView({
           readout.propellantCapacity = liveRef.current.purse.propellantCapacity;
           readout.marks = liveRef.current.purse.marks;
           readout.composition = liveRef.current.purse.composition;
+          // Owing is not the same as posted: a composition entered for a
+          // seizure is allowed time, and until it runs out no patrol will
+          // answer for this hull. The flag is the hull's own, off the wire,
+          // and the countdown is this machine's.
+          readout.posted = self.posted;
+          const settleBy = liveRef.current.purse.settleBy ?? 0;
+          readout.settleIn =
+            readout.composition > 0 && !self.posted && settleBy > 0
+              ? Math.max(0, Math.ceil((settleBy - performance.now()) / 1000))
+              : 0;
           // Still on the screen, coming apart. Everything the interface would
           // offer to do with it is refused from here on.
           readout.wreck = self.writtenOff;
@@ -1015,7 +1083,7 @@ export function FlightView({
           if (bearings) {
             const towards: Bearing[] = [];
             if (!readout.wreck) {
-              for (const port of system.ports) {
+              for (const port of berths) {
                 const distance = Math.max(0, Math.hypot(port.x - self.x, port.y - self.y) - port.radius);
                 towards.push({
                   id: `berth:${port.id}`,
@@ -1094,11 +1162,14 @@ export function FlightView({
 
     void start().catch((error: unknown) => {
       if (disposed) return;
+      // Whatever went wrong is said on the glass, so the glass is uncovered.
+      open();
       setFailure(error instanceof Error ? error.message : String(error));
     });
 
     return () => {
       disposed = true;
+      clearTimeout(openAnyway);
       cancelAnimationFrame(frame);
       keyboard?.destroy();
       engine?.stop();
@@ -1150,10 +1221,21 @@ export function FlightView({
         glass, and the view that follows it has no instruments on it.
       */}
       <div ref={veilRef} className="flight__veil" aria-hidden="true" />
-      <div className={`flight__entry flight__entry--${opening}`} aria-hidden="true" />
+      <div
+        ref={entryRef}
+        className={`flight__entry flight__entry--${opening} flight__entry--held`}
+        aria-hidden="true"
+      />
     </div>
   );
 }
+
+/**
+ * The longest the opening is held shut waiting for the sky, in milliseconds.
+ * Several times what a slow machine needs to bake a system's worlds, and
+ * short enough that a view which is never going to draw one says so.
+ */
+const ENTRY_HELD_MS = 6000;
 
 /** The share of a spool after which the lane lets go: the stretch and the whiteout. */
 const RELEASE_FROM = 0.9;

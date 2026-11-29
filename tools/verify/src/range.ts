@@ -230,6 +230,21 @@ async function main(): Promise<void> {
       `${spars.length} sparring hull(s): ${spars.map(([, s]) => s.callsign).join(', ')}`,
     );
 
+    /** How far off the nearest hull put up against the captain is standing. */
+    const nearestSpar = (): number => {
+      const me = range.room.state.ships.get(range.room.sessionId);
+      if (!me) return -1;
+      let nearest = Infinity;
+      for (const [id, ship] of range.room.state.ships) {
+        if (id === range.room.sessionId || ship.destroyedAt > 0) continue;
+        nearest = Math.min(nearest, Math.hypot(ship.x - me.x, ship.y - me.y));
+      }
+      return nearest;
+    };
+    // How the bout opens, as the range itself set it out, to hold the second
+    // one to: the room's stand-off is its own and is not written out here.
+    const openedAt = nearestSpar();
+
     // --- A fight ----------------------------------------------------------
 
     const profile = profileOf(range.room);
@@ -351,6 +366,17 @@ async function main(): Promise<void> {
       'and the range hands back a sound hull rather than a claim',
       mended,
       mended ? 'flying again' : 'never came back',
+    );
+
+    // Read the moment she is back, before anything has had time to close.
+    const reopenedAt = nearestSpar();
+    record(
+      'with what is up against her stood off again, as far as when the bout opened',
+      // They start closing the instant they are put up, and this is read a
+      // patch or two after that, so a little short of the opening is the
+      // same thing. Left where they killed her, they are a tenth of it.
+      mended && Number.isFinite(reopenedAt) && reopenedAt >= openedAt * 0.8,
+      `nearest ${Math.round(reopenedAt)} units off when handed back, ${Math.round(openedAt)} when the bout opened`,
     );
 
     // --- Changing the opposition -------------------------------------------

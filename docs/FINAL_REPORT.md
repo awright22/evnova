@@ -120,7 +120,8 @@ keep working from M0 onward:
 | `pnpm perf` | frame times and simulation cost into `artifacts/perf/` |
 | `pnpm play:new` / `pnpm play:late` | the two scripted sessions |
 | `pnpm audio` | drives a voyage and logs every sound heard |
-| `pnpm verify*` | the fifteen acceptance harnesses |
+| `pnpm verify*` | the sixteen acceptance harnesses (`verify:seizure` came with the deep pass) |
+| `pnpm arena` | seeded fights and lane arrivals through the game's own step, as a table (deep pass) |
 | `pnpm build` | production client and server builds |
 
 One setting is needed on a machine that has no GitHub SSH keys, because the

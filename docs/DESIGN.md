@@ -1080,3 +1080,78 @@ laden mass.
 In development React mounts twice; the client was made outside the effect
 that disposed it, so the second mount held a disposed client that would
 never join a room. `pnpm dev` could not get a new captain past the Register.
+
+**2026-11-29. A seizure is a fine before it is a warrant.**
+Spec section 19 gives a captain caught with a monopoly good "confiscation and
+a composition" and keeps "patrols engage" for one who fires on lawful
+traffic. The game has one figure for both and reads any debt as posted, and
+earlier in this pass a seizure was put through the same door as every other
+composition so the captain would be told; that also made the patrol which had
+just taken the goods open fire on the hull at hailing distance. So a
+composition entered for a seizure is allowed `law.seizureGraceSeconds` (120)
+before the Court posts for it: patrols hold fire, the hull reads lawful to
+everybody, and a Home Roads berth still wants the money before it takes her
+alongside. `Court` keeps the allowance by account on the flight clock, not by
+room, so it follows a captain down a lane; it is not persisted, and a restart
+ends it in the Court's favour. Fire on somebody inside it and the whole sum
+is posted at once. The purse carries what is left as a length and the HUD
+counts it down in amber where the posted chip stands. `pnpm verify:seizure`
+runs it end to end; nothing had ever run the scan before.
+
+**2026-11-29. A berth says it is barred before it takes the Court's money.**
+`land` settled a composition and then checked whether the company had barred
+the captain, so one who was both paid to be refused. The order is swapped: a
+refusal moves no marks.
+
+**2026-11-29. The harness seeds a captain where the game would put one.**
+`tools/harness` stood seeded captains on a spiral from a point ninety across
+and sixty down from a berth's centre: the first inside the disc of any world
+over 108 units across, the fifth 151 off the Countinghouse's surface. In
+reach at 420, out of it at 110, and found by the one capture that drew the
+fifth. They stand on the game's own circle now (`radius + spawnStandoff`),
+spaced by a fraction of `BOARDING_RANGE`, and the seed refuses to run if that
+circle is ever outside `LANDING_RANGE` or too full. `ECONOMY_INTERVAL_MS`
+moved to `packages/shared` so a tool that waits on a turn of the world reads
+its length from the game.
+
+**2026-11-29. The client knows which system it is in.**
+`GameClient` read `room.state.systemId` when it took a room up. A join
+resolves on the server's handshake, before the first state is sent, so that
+was the schema's default: an empty string, for the whole of every session.
+Nothing failed loudly. A course was never cleared on arriving at it, so the
+glass offered "J to spool" for the system the hull was in. Coming back off
+the range asked to join the system with no name, which the server matches to
+a room of its own: measured through the real client, a captain at Quorum got
+the "no link" screen, and one at the Bourse would have been alone in a second
+copy of Parity. The client now records the system each room was joined for
+and checks it against the first state; the late session takes a draught out
+and comes back, from a berth outside the first system.
+
+**2026-11-29. On the range, a loss is said in the range's own line.**
+A draught taken apart out there raised the Hall's panel as a real loss does.
+Nobody had seen it because nothing put up against a draught could hit one
+until this pass. The room now sends the line ("... took her apart. Nothing
+out here is real: she is handed back sound"), the flight view raises no
+panel and holds no shore, and handing her back starts the bout again: she
+was put back at the centre with the hulls that had killed her still on top
+of it, and lasted seconds. No bearings to berths and no helm for one out
+there either.
+
+**2026-11-29. A view opens when its sky has been drawn.**
+The cover a flight view opens from (white out of a lane, an iris off a berth,
+the dark onto the link) ran from the mount, and the worlds and backdrop are
+baked after it; on a slow machine it lifted onto nothing. It is held until
+the scene has drawn a frame with the hull in it, for at most six seconds.
+The white is a layer of its own, by opacity, that goes after 350ms whatever
+the cover is doing: opacity because it is what every browser keeps moving
+while the main thread is busy, and a layer because the cover's own colour
+could not be read back reliably at the moment of opening.
+
+**2026-11-29. Short motion is recorded, not photographed.**
+A screenshot here takes about as long as the 2.2-second approach to a berth,
+so the landing's eight frames were eight photographs of the berth. `pnpm
+shots` has a `cast` mode for a screen: the browser's own screencast through
+the motion, with `count` frames kept from the moment it began, and a failure
+if there are fewer than two. Every still waits for the flight view to have
+finished opening (`skyIsUp`) instead of for `.hud`. The seed gives a captain
+written into a hull the least warrant the game's survey passes it under.

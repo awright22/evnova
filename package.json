@@ -37,6 +37,7 @@
     "verify:orders": "tsx tools/verify/src/orders.ts",
     "verify:range": "tsx tools/verify/src/range.ts",
     "verify:admin": "tsx tools/verify/src/admin.ts",
+    "verify:seizure": "tsx tools/verify/src/seizure.ts",
     "audio": "tsx tools/audio/src/main.ts",
     "play:new": "tsx tools/play/src/onboarding.ts",
     "play:late": "tsx tools/play/src/late.ts"

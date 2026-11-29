@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatRange, placeBearing, type BearingView } from './bearings.ts';
+import { formatRange, placeBearing, separate, type BearingView } from './bearings.ts';
 
 const view: BearingView = { x: 1000, y: -500, scale: 3, width: 1200, height: 800 };
 
@@ -50,6 +50,56 @@ describe('placeBearing', () => {
       expect(at.y).toBeGreaterThan(0);
       expect(at.y).toBeLessThan(view.height);
     }
+  });
+});
+
+describe('separate', () => {
+  it('leaves bearings that are apart where they are', () => {
+    expect(separate([
+      { x: 900, y: 200, west: false },
+      { x: 900, y: 420, west: false },
+      { x: 300, y: 200, west: true },
+    ])).toEqual([0, 0, 0]);
+  });
+
+  it('steps a label off the one it would be printed over', () => {
+    // Two berths in a line from the hull: one point of the ring.
+    const moved = separate([
+      { x: 900, y: 300, west: false },
+      { x: 902, y: 301, west: false },
+    ]);
+    expect(moved[0]).toBe(0);
+    expect(Math.abs(moved[1]!)).toBeGreaterThanOrEqual(17);
+  });
+
+  it('keeps the first where it is: the nearest is given first', () => {
+    const moved = separate([
+      { x: 900, y: 300, west: false },
+      { x: 900, y: 300, west: false },
+      { x: 900, y: 300, west: false },
+    ]);
+    expect(moved[0]).toBe(0);
+    // Three on one bearing end up on three different rows.
+    const rows = moved.map((dy) => 300 + dy);
+    expect(new Set(rows).size).toBe(3);
+    for (const a of rows) {
+      for (const b of rows) if (a !== b) expect(Math.abs(a - b)).toBeGreaterThanOrEqual(18);
+    }
+  });
+
+  it('does not move a label for one hanging the other way', () => {
+    // Either side of straight up: one label reads east and one west.
+    expect(separate([
+      { x: 605, y: 190, west: false },
+      { x: 595, y: 190, west: true },
+    ])).toEqual([0, 0]);
+  });
+
+  it('nor for one well along the ring from it', () => {
+    expect(separate([
+      { x: 700, y: 195, west: false },
+      { x: 960, y: 200, west: false },
+    ])).toEqual([0, 0]);
   });
 });
 
