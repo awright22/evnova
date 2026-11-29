@@ -20,7 +20,7 @@ import type * as Playwright from 'playwright';
 
 import { findChromium, LAUNCH_ARGS } from '@marque/shots/browser';
 import { sleep, start, waitForHttp, type ManagedProcess } from '@marque/shots/processes';
-import { requirePortFree } from '@marque/harness';
+import { requirePortFree, storageKeys, type StorageKeys } from '@marque/harness';
 import { runSeed, type SeedSpec } from '@marque/harness/seed';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -190,15 +190,15 @@ export async function openAs(
   });
 
   await page.addInitScript(
-    ([name, device]: [string, string]) => {
+    ([name, device, keys]: [string, string, StorageKeys]) => {
       try {
-        localStorage.setItem('marque.callsign', name);
-        localStorage.setItem('marque.deviceToken', device);
+        localStorage.setItem(keys.callsign, name);
+        localStorage.setItem(keys.deviceToken, device);
       } catch {
         // Storage disabled: the page lands on the Register and says so.
       }
     },
-    [callsign, token] as [string, string],
+    [callsign, token, storageKeys(false)] as [string, string, StorageKeys],
   );
 
   const params = new URLSearchParams({ callsign });

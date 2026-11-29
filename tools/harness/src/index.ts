@@ -145,3 +145,13 @@ export async function requirePortFree(port: number, what = 'a server'): Promise<
       `by an earlier run; stop it and try again.`,
   );
 }
+
+/**
+ * The names the client keeps a captain under in the browser's storage.
+ *
+ * A tool that signs a page in as a seeded captain writes to them before the
+ * client boots. They are the client's own, read from its source, so a tool
+ * never writes to a name the client has stopped reading.
+ */
+export { storageKeys, type StorageKeys } from '@marque/client/src/storage.ts';
+

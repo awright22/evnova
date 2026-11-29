@@ -22,6 +22,7 @@
     "perf": "tsx tools/perf/src/main.ts",
     "bot": "tsx tools/bot/src/main.ts",
     "build": "pnpm --filter @marque/server --filter @marque/client run build",
+    "build:solo": "pnpm --filter @marque/solo run build",
     "verify": "tsx tools/verify/src/twoClients.ts",
     "verify:authority": "tsx tools/verify/src/authority.ts",
     "verify:persistence": "tsx tools/verify/src/persistence.ts",
@@ -40,7 +41,8 @@
     "verify:seizure": "tsx tools/verify/src/seizure.ts",
     "audio": "tsx tools/audio/src/main.ts",
     "play:new": "tsx tools/play/src/onboarding.ts",
-    "play:late": "tsx tools/play/src/late.ts"
+    "play:late": "tsx tools/play/src/late.ts",
+    "play:solo": "tsx tools/play/src/solo.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

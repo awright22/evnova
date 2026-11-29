@@ -23,8 +23,11 @@ import type * as Playwright from 'playwright';
 import { findChromium, LAUNCH_ARGS } from './browser.ts';
 import { SCREENS, type Screen } from './screens.ts';
 import { sleep, start, waitForHttp, type ManagedProcess } from './processes.ts';
-import { requirePortFree } from '@marque/harness';
+import { requirePortFree, storageKeys, type StorageKeys } from '@marque/harness';
 import { runSeed } from '@marque/harness/seed';
+
+/** Where the client keeps a captain, in the build these captures are of. */
+const CLIENT_KEYS = storageKeys(false);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../..');
@@ -442,16 +445,16 @@ async function openCompanion(
   });
   const page = await context.newPage();
   await page.addInitScript(
-    ([name, token]: [string, string]) => {
+    ([name, token, keys]: [string, string, StorageKeys]) => {
       try {
-        localStorage.setItem('marque.callsign', name);
-        localStorage.setItem('marque.deviceToken', token);
+        localStorage.setItem(keys.callsign, name);
+        localStorage.setItem(keys.deviceToken, token);
       } catch {
         // Storage disabled: this captain stays on the Register, and the
         // screen that wanted them says so rather than lying about it.
       }
     },
-    [callsign, deviceToken] as [string, string],
+    [callsign, deviceToken, CLIENT_KEYS] as [string, string, StorageKeys],
   );
 
   // Straight in as them, with the harness seam on.
@@ -512,15 +515,15 @@ async function capture(
     if (deviceToken !== undefined && screen.seed) {
       const callsign = screen.seed.callsign;
       await page.addInitScript(
-        ([name, token]: [string, string]) => {
+        ([name, token, keys]: [string, string, StorageKeys]) => {
           try {
-            localStorage.setItem('marque.callsign', name);
-            localStorage.setItem('marque.deviceToken', token);
+            localStorage.setItem(keys.callsign, name);
+            localStorage.setItem(keys.deviceToken, token);
           } catch {
             // Storage disabled: the capture lands on the Register and says so.
           }
         },
-        [callsign, deviceToken] as [string, string],
+        [callsign, deviceToken, CLIENT_KEYS] as [string, string, StorageKeys],
       );
     }
 
@@ -530,15 +533,15 @@ async function capture(
     // would sit over every screen in the run.
     if (screen.teaching !== true) {
       await page.addInitScript(
-        ([hints]: [readonly string[]]) => {
+        ([hints, keys]: [readonly string[], StorageKeys]) => {
           try {
-            localStorage.setItem('marque.pilotage', JSON.stringify({ done: hints, confirmed: true }));
-            localStorage.setItem('marque.hints', JSON.stringify(hints));
+            localStorage.setItem(keys.pilotage, JSON.stringify({ done: hints, confirmed: true }));
+            localStorage.setItem(keys.hints, JSON.stringify(hints));
           } catch {
             // Storage disabled: the notes show, which the capture will say.
           }
         },
-        [EXPERIENCED] as [readonly string[]],
+        [EXPERIENCED, CLIENT_KEYS] as [readonly string[], StorageKeys],
       );
     }
 

@@ -7,6 +7,7 @@
 
 import type { Page } from 'playwright';
 
+import { storageKeys, type StorageKeys } from '@marque/harness';
 import type { SeedSpec } from '@marque/harness/seed';
 import { ECONOMY_INTERVAL_MS, content } from '@marque/shared';
 
@@ -2030,10 +2031,10 @@ export const SCREENS: readonly Screen[] = [
     setup: async (page) => {
       // A captain who already has an account, so the Register is skipped and
       // the capture lands on the state this screen is actually about.
-      await page.addInitScript(() => {
-        localStorage.setItem('marque.deviceToken', 'capture-device-token');
-        localStorage.setItem('marque.callsign', 'Last Known');
-      });
+      await page.addInitScript((keys: StorageKeys) => {
+        localStorage.setItem(keys.deviceToken, 'capture-device-token');
+        localStorage.setItem(keys.callsign, 'Last Known');
+      }, storageKeys(false));
       await page.route('**/matchmake/**', (route) => route.abort('connectionrefused'));
     },
     // The title first, like everything else since M9. A captain who already

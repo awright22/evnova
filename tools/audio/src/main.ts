@@ -33,7 +33,7 @@ import type * as Playwright from 'playwright';
 
 import { findChromium, LAUNCH_ARGS } from '@marque/shots/browser';
 import { sleep, start, waitForHttp, type ManagedProcess } from '@marque/shots/processes';
-import { requirePortFree } from '@marque/harness';
+import { requirePortFree, storageKeys, type StorageKeys } from '@marque/harness';
 import { runSeed } from '@marque/harness/seed';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -317,15 +317,15 @@ async function listen(
   // callsign alone is not enough: the captain already exists, so signing up
   // under it is refused and the page sits on the Register.
   await page.addInitScript(
-    ([name, token]: [string, string]) => {
+    ([name, token, keys]: [string, string, StorageKeys]) => {
       try {
-        localStorage.setItem('marque.callsign', name);
-        localStorage.setItem('marque.deviceToken', token);
+        localStorage.setItem(keys.callsign, name);
+        localStorage.setItem(keys.deviceToken, token);
         // Nothing to be told: a hint over the screen would be clicked by
         // the script below and counted as a press that nobody made.
-        localStorage.setItem('marque.pilotage', JSON.stringify({ done: [], confirmed: true }));
+        localStorage.setItem(keys.pilotage, JSON.stringify({ done: [], confirmed: true }));
         localStorage.setItem(
-          'marque.hints',
+          keys.hints,
           JSON.stringify(['staple', 'yard', 'moorings', 'bourse', 'factor', 'chart',
             'offers', 'convoy', 'register', 'range', 'boarding']),
         );
@@ -334,7 +334,7 @@ async function listen(
         // fails with a selector timeout, which is the truth.
       }
     },
-    [CALLSIGN, deviceToken] as [string, string],
+    [CALLSIGN, deviceToken, storageKeys(false)] as [string, string, StorageKeys],
   );
 
   // `harness=1` publishes the room for the flying below and turns the full
