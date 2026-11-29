@@ -55,6 +55,12 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # The server bundled for a browser. It fails on a Node-only import that
+      # has no stand-in, which is the way a change to the server most easily
+      # breaks the single-player build without breaking anything else.
+      - name: Build the single-player site
+        run: pnpm build:solo
+
       - name: Upload client build
         uses: actions/upload-artifact@v4
         with:
@@ -141,6 +147,36 @@ jobs:
       # jump that lands without the view disagreeing with the server.
       - name: Open an account and take a lane
         run: pnpm verify:travel
+
+  solo:
+    name: The single-player build, played from its files
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @marque/play exec playwright install --with-deps chromium
+
+      # Builds the site, serves it as static files with no game server, and
+      # plays it in a browser: a first voyage, a reload that has to bring the
+      # world back, a second tab that has to be refused, a new world from
+      # Settings. It also checks that no request leaves the static site. The
+      # parts of this build that can run in Node are in `pnpm check`; this is
+      # the bundle, a real worker and the browser's storage.
+      - name: Play it with nothing behind it
+        run: pnpm play:solo
 
   image:
     name: The server image builds

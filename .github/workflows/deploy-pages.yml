@@ -1,11 +1,21 @@
-# Publish the client to GitHub Pages.
+# Publish the game to GitHub Pages.
 #
-# The client is static files; the server URL and the base path are baked in at
-# build time, which is why this is a separate workflow from CI rather than an
-# artifact of it. Set MARQUE_SERVER_URL as a repository variable before the
-# first run: see docs/HUMAN_TODO.md.
+# Two builds go into one site, because a repository has one:
+#
+#   solo/   The single-player build: the client with the game server bundled
+#           beside it, running in the browser. Always published. It needs
+#           nothing else to be running, which is the point of it.
+#
+#   /       The client for the game played against a server, when there is a
+#           server to point it at: that is, when the repository variable
+#           MARQUE_SERVER_URL is set. Until then the root sends a visitor on
+#           to solo/, so the site's address works from the first deploy.
+#
+# The server URL and the base path are baked into the client at build time,
+# which is why this is a separate workflow from CI and not an artifact of it.
+# Steps for the owner are in docs/HUMAN_TODO.md, section 4.
 
-name: Deploy client
+name: Deploy to Pages
 
 on:
   push:
@@ -13,8 +23,10 @@ on:
     paths:
       - 'packages/client/**'
       - 'packages/shared/**'
+      - 'packages/server/**'
+      - 'packages/solo/**'
       - 'pnpm-lock.yaml'
-      - '.github/workflows/deploy-client.yml'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
 # Pages needs these; nothing else in this workflow writes to the repository.
@@ -59,17 +71,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Fail here rather than publishing a client that cannot reach a server.
-      - name: Require the server URL
-        run: |
-          if [ -z "${{ vars.MARQUE_SERVER_URL }}" ]; then
-            echo "MARQUE_SERVER_URL is not set."
-            echo "Set it as a repository variable (Settings -> Secrets and variables"
-            echo "-> Actions -> Variables), for example wss://marque.fly.dev."
-            exit 1
-          fi
+      # Its paths are relative, so it needs no base and works in any folder.
+      - name: Build the single-player site
+        env:
+          MARQUE_VERSION: ${{ github.sha }}
+        run: pnpm build:solo
 
-      - name: Build
+      - name: Build the client, if there is a server for it
+        if: ${{ vars.MARQUE_SERVER_URL != '' }}
         env:
           MARQUE_SERVER_URL: ${{ vars.MARQUE_SERVER_URL }}
           # Project pages are served from /<repo>/, so the asset base has to
@@ -78,16 +87,37 @@ jobs:
           MARQUE_VERSION: ${{ github.sha }}
         run: pnpm --filter @marque/client run build
 
-      # Pages serves static files, so an unknown path is a 404 rather than the
-      # app. Copying index.html to 404.html makes a deep link load the client.
-      - name: Add the fallback document
-        run: cp packages/client/dist/index.html packages/client/dist/404.html
+      - name: Lay out the site
+        env:
+          HAS_SERVER: ${{ vars.MARQUE_SERVER_URL != '' }}
+        run: |
+          mkdir -p site
+          if [ "$HAS_SERVER" = "true" ]; then
+            echo "MARQUE_SERVER_URL is set: the client is published at the root."
+            cp -r packages/client/dist/. site/
+            # Pages serves static files, so an unknown path is a 404 and not
+            # the app. Copying index.html to 404.html makes a deep link load
+            # the client.
+            cp packages/client/dist/index.html site/404.html
+          else
+            echo "MARQUE_SERVER_URL is not set: the root sends visitors to solo/."
+            echo "Set it as a repository variable (Settings -> Secrets and variables"
+            echo "-> Actions -> Variables), for example wss://marque.fly.dev, to"
+            echo "publish the client for the game played against a server."
+            cp packages/solo/site/index.html site/index.html
+          fi
+          mkdir -p site/solo
+          cp -r packages/solo/dist/. site/solo/
+          # Fail here if either half is missing its page, so that a broken
+          # layout is never what gets published.
+          test -f site/index.html
+          test -f site/solo/index.html
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: packages/client/dist
+          path: site
 
   deploy:
     name: Deploy
