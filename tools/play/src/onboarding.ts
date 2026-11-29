@@ -9,6 +9,7 @@
  * confirmed at the end.
  *
  *   pnpm play:new
+ *   pnpm play:new -- --slow 6      the same, with the page six times slower
  *
  * It is a browser rather than the verify harnesses' bot client, because
  * those have no screens and onboarding is screens.
@@ -19,7 +20,7 @@ import type * as Playwright from 'playwright';
 import { storageKeys } from '@marque/harness';
 
 import { firstVoyage, watchForProblems } from './firstVoyage.ts';
-import { Notebook, openSession } from './harness.ts';
+import { Notebook, openSession, slowPages, slowdownAsked } from './harness.ts';
 
 const SERVER_PORT = 2579;
 const PREVIEW_PORT = 4175;
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
 /** Play the first session, pressing only what a new captain would see. */
 async function play(browser: Playwright.Browser, baseUrl: string): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  slowPages(context, slowdownAsked());
   const page = await context.newPage();
   const problems = watchForProblems(page);
 

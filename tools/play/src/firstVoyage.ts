@@ -123,22 +123,11 @@ export async function firstVoyage(
   await page.keyboard.up('ArrowUp');
   record('under way', await endorsed('fly'), `reached ${Math.round(fastest)} u/s`);
 
-  // Brake back to a stop rather than turning about and burning home. A new
-  // captain starts within reach of a berth, and the first version of this
-  // flew out of reach getting the feel of her and then spent sixty seconds
-  // waiting for a berth it had left behind.
-  await page.keyboard.down('ArrowDown');
-  for (let i = 0; i < 30; i += 1) {
-    await page.waitForTimeout(200);
-    if ((await speedOf(page)) < 15) break;
-  }
-  await page.keyboard.up('ArrowDown');
-
   // --- 2. Alongside ----------------------------------------------------
-  await bringHer(page);
-  await page.waitForSelector('.hud__travel', { timeout: 30_000 });
-  await comeAlongside(page);
-  record('alongside', await endorsed('land'));
+  //
+  // By the helm the ticket itself points a new captain at: "L takes her in".
+  const takenIn = await takeHerIn(page);
+  record('alongside', await endorsed('land'), takenIn);
   await page.waitForTimeout(600);
 
   // The berth's own note, which a new captain meets here first.
@@ -221,58 +210,77 @@ export async function firstVoyage(
 }
 
 /**
- * Make fast alongside.
+ * Make fast alongside, the way the ticket tells a new captain to: press L.
  *
- * The berth refuses a fast approach, and a hull that has just come out of
- * a lane is doing nearly top speed — which is how the first version of
- * this pressed L on arrival, was declined, and waited thirty seconds for a
- * berth screen that was never going to open. So: brake until the prompt
- * stops saying the approach is too fast, then press it.
+ * L is a helm as well as a request. Pressed anywhere in a system, at any
+ * speed, it makes for the nearest berth, slows into its roads and asks to be
+ * taken alongside when she is there. So one press is the whole manoeuvre.
+ * Nothing else is pressed until the berth is up, because any touch of the
+ * captain's own helm takes it back from the berth's.
+ *
+ * This used to brake by hand, look for the landing prompt, and press L once
+ * the approach was slow enough, with a dead-reckoned turn and burn to get
+ * back if the hull had left the berth's reach. How far she coasted depended
+ * on how quickly this script could read the instruments, so it flew
+ * differently on every machine, and on a slow one it left reach for good:
+ * the session failed on a continuous-integration runner at exactly this
+ * step, having passed there one commit earlier. The game's own helm does
+ * not depend on this script's timing.
  */
-async function comeAlongside(page: Playwright.Page): Promise<void> {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    await page.keyboard.down('ArrowDown');
-    for (let i = 0; i < 40; i += 1) {
-      await page.waitForTimeout(200);
-      if ((await speedOf(page)) < 60) break;
-    }
-    await page.keyboard.up('ArrowDown');
-    await page.waitForTimeout(400);
+async function takeHerIn(page: Playwright.Page): Promise<string> {
+  /** What the travel panel says, which is where the helm reports itself. */
+  const panel = async (): Promise<string> =>
+    ((await page.locator('.hud__travel').first().textContent({ timeout: 500 }).catch(() => '')) ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const refusal = async (): Promise<string> =>
+    ((await page.locator('.hud__refusal').first().textContent({ timeout: 500 }).catch(() => '')) ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-    await page.keyboard.press('KeyL');
-    try {
-      await page.waitForSelector('.port', { timeout: 12_000 });
-      return;
-    } catch {
-      // Still moving, or drifted out of reach while braking. Round again.
+  const seen: string[] = [];
+  let presses = 0;
+  const deadline = Date.now() + TAKEN_IN_WITHIN_MS;
+  while (Date.now() < deadline) {
+    if ((await page.locator('.port').count()) > 0) {
+      // Said with the result, so that a run which needed to ask twice shows
+      // it, and shows what the glass read when it did.
+      return presses === 1
+        ? 'L pressed once'
+        : `L pressed ${presses} times; before each the glass read: ${seen.join(' | ')}`;
     }
+
+    // The berth's helm has her while the panel says so. A press in that
+    // state would not hurry it: L pressed again on the way in means "the
+    // next berth out", which may be the far side of the system.
+    const says = await panel();
+    const underHelm = /making for|coming alongside/i.test(says);
+    if (!underHelm) {
+      // Not taken, or let go: a berth that declines an approach hands the
+      // helm back, and a captain reads why and asks again. So does this.
+      const why = await refusal();
+      seen.push(`"${says || 'nothing on the panel'}"${why === '' ? '' : `, refused: "${why}"`}`);
+      await page.keyboard.press('KeyL');
+      presses += 1;
+    }
+    await page.waitForTimeout(500);
   }
-  await page.waitForSelector('.port', { timeout: 20_000 });
+
+  throw new Error(
+    `the berth was not reached within ${TAKEN_IN_WITHIN_MS / 1000} s of asking. ` +
+      `L was pressed ${presses} time(s); before each press the glass read: ${seen.join(' | ')}`,
+  );
 }
 
 /**
- * Get back within reach of a berth.
+ * How long a berth may take to have her alongside from wherever she is.
  *
- * Normally a no-op: the burn above is short and the hull never leaves.
- * When it has, this is what a captain does — turn about, burn, brake, look
- * — rather than the harness reaching into the room for a position. The
- * point of this session is that it only presses what a captain can see.
+ * A new captain is set down inside a berth's roads and the voyage has only
+ * just got under way, so the helm has a short way to go. This is long enough
+ * for that on a machine drawing a few frames a second, and short enough that
+ * a helm flying off somewhere else is reported and not waited out.
  */
-async function bringHer(page: Playwright.Page): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    if ((await page.locator('.hud__travel').count()) > 0) return;
-    await page.keyboard.down('ArrowLeft');
-    await page.waitForTimeout(900);
-    await page.keyboard.up('ArrowLeft');
-    await page.keyboard.down('ArrowUp');
-    await page.waitForTimeout(1200);
-    await page.keyboard.up('ArrowUp');
-    await page.keyboard.down('ArrowDown');
-    await page.waitForTimeout(1800);
-    await page.keyboard.up('ArrowDown');
-    await page.waitForTimeout(600);
-  }
-}
+const TAKEN_IN_WITHIN_MS = 150_000;
 
 /** What the instruments say the hull is doing. */
 async function speedOf(page: Playwright.Page): Promise<number> {

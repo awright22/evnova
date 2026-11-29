@@ -208,6 +208,42 @@ export async function openAs(
   return { page, problems };
 }
 
+/**
+ * How many times slower to run each page than this machine would, from
+ * `--slow N` on the command line. One, which is no slower, when not given.
+ *
+ * A session passes or fails on the machine it runs on, and the machines are
+ * not alike: a continuous-integration runner has two shared cores and draws
+ * in software. This rehearses a slow one here, where a failure can be looked
+ * at, instead of finding out from a red run.
+ */
+export function slowdownAsked(): number {
+  const at = process.argv.indexOf('--slow');
+  if (at === -1) return 1;
+  const rate = Number(process.argv[at + 1]);
+  if (!Number.isFinite(rate) || rate < 1) {
+    throw new Error(`--slow takes a number of one or more, and was given "${process.argv[at + 1] ?? ''}"`);
+  }
+  return rate;
+}
+
+/**
+ * Slow every page a context opens, by the browser's own CPU throttle.
+ *
+ * It slows the page's main thread: the client's drawing, its input handling
+ * and this harness's reads of the screen. A worker has a thread of its own
+ * and is not slowed, which is also how a busy page behaves in play.
+ */
+export function slowPages(context: Playwright.BrowserContext, rate: number): void {
+  if (rate <= 1) return;
+  const slow = async (page: Playwright.Page): Promise<void> => {
+    const session = await context.newCDPSession(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate });
+  };
+  for (const page of context.pages()) void slow(page);
+  context.on('page', (page) => void slow(page));
+}
+
 /** One thing the session looked at, and whether it was right. */
 export interface Note {
   readonly name: string;

@@ -24,6 +24,7 @@
  * is first opened, has to be exactly as it was.
  *
  *   pnpm play:solo
+ *   pnpm play:solo -- --slow 6     the same, with every page six times slower
  */
 
 import { resolve } from 'node:path';
@@ -37,7 +38,7 @@ import { start } from '@marque/shots/processes';
 import { SOLO_HOST } from '@marque/solo/protocol';
 
 import { firstVoyage, watchForProblems } from './firstVoyage.ts';
-import { Notebook, REPO_ROOT } from './harness.ts';
+import { Notebook, REPO_ROOT, slowPages, slowdownAsked } from './harness.ts';
 import { serveStatic, type StaticSite } from './staticSite.ts';
 
 const SITE_PORT = 4176;
@@ -110,6 +111,9 @@ async function play(browser: Playwright.Browser, site: StaticSite): Promise<void
   // One context for the whole session: the world is kept in the browser's
   // storage, and a second context would be a second browser with none.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const slowdown = slowdownAsked();
+  if (slowdown > 1) console.log(`Running every page ${slowdown} times slower than this machine would.`);
+  slowPages(context, slowdown);
 
   /** Every address anything in this context asked for, and every socket opened. */
   const asked: string[] = [];
