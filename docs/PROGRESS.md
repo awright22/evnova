@@ -4,8 +4,9 @@ Milestone checklist and current state. Scope lives in `docs/SPEC.md`; this file
 tracks what is done. Update it in the same commit that completes an item.
 
 **Current state: M0–M10 complete, then a ship rendering pass (2026-11-21)
-and a deep pass over interface, graphics and mechanics (2026-11-28). What is
-still open is listed under the deep pass's known issues, at the end.**
+and a deep pass over interface, graphics and mechanics (2026-11-28, closed
+2026-11-29 with everything run on it). What is still open is listed under
+the deep pass's known issues, at the end.**
 
 Legend: `[ ]` open · `[x]` done · `[~]` in progress
 

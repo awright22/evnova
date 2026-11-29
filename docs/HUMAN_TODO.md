@@ -154,6 +154,19 @@ pnpm verify -- --latency 150 --seconds 12
 
 Tell me what it says and I will act on a real verdict.
 
+Two moments from the deep pass are worth watching by eye on the same
+machine, because `pnpm perf` does not fly through either:
+
+- **Coming alongside.** For the 2.2 seconds of the approach an iris closes on
+  the hull, and it is redrawn across the whole glass every frame. Here that
+  runs at about three frames a second; on a GPU it should not be felt. If it
+  is, say so: it can be made a layer that only scales.
+- **Arriving from a lane.** The far sky is drawn before the white lifts. On a
+  quick machine that is the sky coming up out of white; on a slow one it is a
+  white flash, a moment of dark, and then the sky. If you see the dark, the
+  machine is taking longer than a third of a second to bake a system's
+  worlds, and how long it takes is worth telling me.
+
 ---
 
 ## 3b. Only you can check: Firefox and Safari
