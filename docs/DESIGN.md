@@ -1155,3 +1155,30 @@ the motion, with `count` frames kept from the moment it began, and a failure
 if there are fewer than two. Every still waits for the flight view to have
 finished opening (`skyIsUp`) instead of for `.hud`. The seed gives a captain
 written into a hull the least warrant the game's survey passes it under.
+
+**2026-11-29. `CLAUDE.md` rewritten against Anthropic's Fable 5.2 prompting guide.**
+The owner handed the codebase over and asked for the project rules to be
+checked against the published guide ("Prompting Claude Fable 5.2" on
+platform.claude.com). What changed, and why:
+
+- The file now says who owns the code. The guide reports that the model adds
+  to existing structure and repeats code when ownership is unstated, and
+  restructures when the code is its own. Because that also makes unrequested
+  changes more likely, the file requires every behaviour change to be named
+  in the commit message and the closing report.
+- Approval rules name exact actions. The guide reports that rules are applied
+  as written and that vague ones make the model hold back routine work. The
+  file lists what needs no approval and what does.
+- Seven rules about tools were stories of past incidents. They are now five
+  rules with their reasons; the incidents stay in this log and in
+  `docs/PROGRESS.md`. The guide says absolute rules should carry their scope
+  and reason, and that built-up cautions should be pruned.
+- Facts that had gone stale are corrected: the file described an unattended
+  build "in milestone order" with open items, and every milestone is done.
+- A Writing section asks for plain language in reports, docs, commit messages
+  and comments. The file already said docs use plain terms, but the docs and
+  comments had drifted into the game's own voice. Existing text is not
+  rewritten; the rule applies from here on.
+- The subagent rule now leads with cost and allows an independent read of
+  finished work, which is what found the deep pass's fourteen findings.
+

@@ -1,87 +1,80 @@
-# Marque: project rules
+# Marque
 
-Persistent multiplayer space trading and combat game for a small private group. TypeScript monorepo: static web client, authoritative game server, shared simulation code.
+A persistent multiplayer space trading and combat game for a small private group. TypeScript monorepo: a static web client, an authoritative game server, and the simulation code they share. Every milestone in the spec is built, and a rendering pass and a deep pass over interface, graphics and mechanics have followed. `docs/PROGRESS.md` says what state the game is in and what is still open. Work now comes from the owner's requests.
+
+## Ownership
+You are the owner and long-term maintainer of this codebase, and its design is up to you. That covers the code and its structure, the tools, the docs and this file. Improve what you touch, merge what is repeated, and fix a problem you find beside your work instead of reporting it and leaving it.
+
+Two things stay with the owner: the game they commissioned (see Scope) and the actions listed under "What needs the owner's word".
+
+Because the design is yours, account for everything you change. A change to how an existing feature behaves goes in the commit message and in your closing report, however small, so that one message tells the owner what is different.
 
 ## Where things live
-- `docs/SPEC.md`: what to build, the quality bar, the milestones. Source of truth for scope.
-- `docs/PROGRESS.md`: milestone checklist and current state. Update it in the same commit that completes an item.
+- `docs/SPEC.md`: what the game is, the quality bar, the milestones. Source of truth for the game's design.
+- `docs/PROGRESS.md`: current state, then a report for each milestone and pass. Update it in the same commit that completes an item.
 - `docs/DESIGN.md`: architecture and a dated decision log, one or two lines per decision.
 - `docs/ART_DIRECTION.md`: palette, type, motion, effects and audio rules, the feedback table, and the running list of looks to avoid.
 - `docs/LORE.md`: the setting from spec section 19, extended as content is authored.
-- `docs/HUMAN_TODO.md`: things only the owner can do, with exact steps.
+- `docs/HUMAN_TODO.md`: things only the owner can do or decide, with exact steps.
 - `docs/IDEAS.md`: ideas outside the spec. Park them here instead of building them.
+- `docs/FINAL_REPORT.md`, `docs/polish/`: the record of the build at the end of the milestones. History, not instructions.
 - `CREDITS.md`: every third-party asset and its license.
 - `packages/shared`: simulation, formulas, message types, content data and schemas.
 - `packages/server`: rooms, world services, persistence.
 - `packages/client`: rendering, interface, audio, input.
-- `tools/`: bot client, soak sim, combat arena, screenshot harness, performance capture.
+- `tools/`: bot client, soak sim, combat arena, capture harness, end-to-end checks, scripted play sessions, performance capture.
 
 ## Starting or resuming
-After any restart or context compaction:
-1. Read `docs/PROGRESS.md`, then the `docs/SPEC.md` section for the current milestone.
+After a restart or a context compaction:
+1. Read the current-state line in `docs/PROGRESS.md` and its latest report, known issues included.
 2. Run `git status` and `git log --oneline -15` to see where the last session stopped.
 3. Run `pnpm check` and fix anything red before starting new work.
 
 ## Commands
-These keep working from Milestone 0 onward.
 - `pnpm dev`: server and client with hot reload
 - `pnpm check`: typecheck, lint, unit tests
 - `pnpm test`: unit and invariant tests
+- `pnpm verify`, `pnpm verify:<area>`: end-to-end checks against a real server. The areas are the script names in `package.json`.
+- `pnpm play:new`, `pnpm play:late`: scripted sessions through the real client
 - `pnpm sim`: headless bot soak with a written report
 - `pnpm arena`: seeded fights and lane arrivals through the game's own step, as a table
-- `pnpm shots`: screenshots and frame sequences of every screen into `artifacts/shots/`
+- `pnpm shots`: screenshots and recorded sequences of every screen into `artifacts/shots/`
 - `pnpm build`: production client and server builds
 
-Run servers as background processes and stop them when you're done with them. A foreground server blocks the turn.
+Run servers as background processes and stop them when you are done with them, because a foreground server blocks the turn.
+
+How much to run depends on what changed. Run `pnpm check` after every change. Run the `verify` check for the area you touched, and `pnpm shots -- --only <screens>` for anything visible. Before calling a pass finished, run everything above and then look at the pictures, because a capture can pass while showing the wrong thing.
 
 ## Architecture rules
 - The server is authoritative. Clients send inputs and intents, never state or results.
 - Code that runs on both sides lives in `packages/shared` and is deterministic. Time arrives as `dt` or an injected clock and randomness comes from a seeded generator. No `Date.now()` or `Math.random()` in simulation or economy code, so the soak sim can run the world at high speed.
 - Gameplay numbers and content are data in `packages/shared/data/`, validated by schema at server start. No tunable constants in logic files.
-- Credits, cargo, fuel and share quantities are integers. Every change goes through the ledger module, which tags it with a faucet or sink category. Never write a balance directly.
-- Every economic action is one database transaction. It fully applies or it doesn't happen.
+- Credits, cargo, fuel and share quantities are integers. Every change goes through the ledger module, which tags it with a faucet or sink category, so the books always reconcile. A balance is not written directly.
+- Every economic action is one database transaction. It fully applies or it doesn't happen, and a refused action moves nothing.
 - The server validates every client message for type, range and state (landed, in range, can afford, owns it) and rejects with a typed reason.
 - Ships are always module grids. Player ships, the starter ship and NPC ships share one blueprint format and one stat derivation.
 
 ## Libraries
-- Use current stable releases. Colyseus, PixiJS and Drizzle have all shipped versions that may be newer than your training data, so read the current docs before first use and whenever an API doesn't behave as expected.
+- Use current stable releases. Colyseus, PixiJS and Drizzle have all shipped versions that may be newer than your training data, so read the current docs before first use. When an API doesn't behave as expected, read the installed package's source: what the code does outranks what you remember.
 - Use Colyseus's built-in prediction, reconciliation, fixed timestep and rewind instead of writing your own. Use its request/response messages for trades and other intents that need a result.
 - Add a dependency only when it earns its place, and note it in the decision log.
 
 ## Quality
 - The bar is section 3 of `docs/SPEC.md`. Working is not the same as finished.
-- A milestone marked done contains no placeholder art, lorem ipsum, stub handlers, or TODO comments for anything the spec requires.
-- Look and motion can't be judged from code. For anything visible, run `pnpm shots`, look at the output, and compare it against `docs/ART_DIRECTION.md`.
+- Finished work contains no placeholder art, lorem ipsum, stub handlers, or TODO comments for anything the spec requires.
+- Look and motion can't be judged from code. For anything visible, run `pnpm shots`, look at the output, and compare it against `docs/ART_DIRECTION.md`. Motion that is over faster than a screenshot can be taken is recorded with a screen's `cast` option.
 - When a look you didn't intend shows up, add it by name to the avoid list in `docs/ART_DIRECTION.md` and fix it.
-- A tool in `tools/` that cannot find what it needs says so and fails. Never return a quiet
-  false, an empty list or a default: a harness that does nothing and says nothing reports the
-  game's state wrongly, and its silence gets written up as a finding about the game. When a
-  harness result is surprising, make it print what it can actually see before theorising about
-  what is acting on it.
-- Nothing in `tools/` may assert a fact about this container: a path that exists here, an
-  address that resolves here, a speed this box happens to reach. Check it and fall back, or
-  measure it and report the measurement. Cycle 3's blocker was this same mistake four times
-  over — an SSH remote, an IPv6 preview, a Chromium path, and a verdict about a slow runner
-  reported as a verdict about the netcode.
-- Read the component before filing a finding about what a screen does. Cycle 3 wrote up two
-  screens' intended behaviour as a fault and then wrote a fix that asked them to undo it.
-- Anything the world's clock steps is tested at the world's own tick as well as over one long
-  step. The economy ticks every ten seconds and stock is a whole number; drift, freight and
-  rock regrowth each rounded a tick's fraction away, so a deployed world never moved, and
-  every check ran an accelerated clock and passed.
-- A tool takes the game's numbers from the game. Import the constant; never write out a range,
-  a speed or a radius that `packages/shared` defines. The mining check flew home to a
-  written-out 180 units from a berth and judged "in reach" against a written-out 420; when
-  the landing range changed it reported that cargo could not be flown home.
-- A harness that waits on a timer for something the server reports is waiting on this box's
-  speed. Wait on the state. Two travel screens photographed the far system under the
-  spool's name.
-- A capture or a check seeds what it needs and names it. `posted` passed one night on a hull
-  another screen had left twenty-four units away and failed the next on a patrol at five
-  hundred; `offers` failed only in a full sweep, where three other screens had stood
-  captains at its berth first. One screen run alone is a different world from the sweep:
-  run the sweep before calling a screen fixed.
+- Anything the world's clock steps is tested at the world's own tick (`ECONOMY_INTERVAL_MS`) as well as over one long step. Stock is a whole number, so one tick's change can round to nothing, and an accelerated clock hides that.
+- Read the component before filing a finding about what a screen does, so that intended behaviour is not written up as a fault.
 - Keep written docs as long as their content needs. No filler sections or repeated summaries.
+
+### Tools and checks
+A tool's verdict has to be about the game, not about the tool or the machine it ran on. Each rule here exists because breaking it produced a wrong finding about the game more than once.
+- A tool that cannot find what it needs says so and fails. A quiet false, an empty list or a default reads as a finding about the game. When a result is surprising, make the tool print what it can see before theorising about the cause.
+- A tool asserts nothing about the machine it runs on: not a path, an address or a speed. Check and fall back, or measure and report the measurement.
+- A tool takes the game's numbers from the game. Import the constant instead of writing out a range, a speed, a radius or an interval that `packages/shared` defines, so the tool moves when the game does.
+- A tool waits on state, not on a timer. A timer measures the machine.
+- A check or a capture seeds what it needs and names it, instead of using whatever an earlier one left in the world. One screen run alone is a different world from the full sweep, so run the sweep before calling a screen fixed.
 
 ## Assets
 - Allowed licenses: CC0, CC-BY, OFL, MIT, Apache-2.0, BSD.
@@ -92,36 +85,51 @@ Run servers as background processes and stop them when you're done with them. A 
 - If an asset source can't be reached, generate the asset in code and move on.
 
 ## Scope
-- Build what `docs/SPEC.md` describes, in milestone order. Routine judgment calls are yours.
-- If you see a better way to implement something, take it and log why.
-- If you want to change the game design or add a system, write it in `docs/IDEAS.md` and build the spec as written.
-- The spec lists non-goals. Don't build them.
+- `docs/SPEC.md` is the source of truth for what the game is. Routine judgment calls are yours.
+- If you see a better way to implement something, take it and log why in `docs/DESIGN.md`.
+- A change to the game's design, or a new system, is built when the owner asks for it. Your own ideas for those go in `docs/IDEAS.md`.
+- Where the spec is silent, contradicts itself, or one of its rules turns out to hurt play, decide, log the decision in `docs/DESIGN.md`, and list it for the owner in `docs/HUMAN_TODO.md` with how to put it back.
+- The spec's non-goals stay unbuilt unless the owner asks for one.
 - Taste is fixed by spec sections 4 and 19: setting, names, vocabulary, voice, palette, typefaces. Extend them in the same voice. Don't replace them or add factions or institutions.
-- Player-facing text uses the in-world vocabulary. Code, data keys and docs use the plain terms.
+- Player-facing text uses the in-world vocabulary. Everything else uses plain terms (see Writing).
+
+## What needs the owner's word
+Routine work needs no approval: editing any file in this repository, this one included; running any script here; starting and stopping local servers; adding a dependency that earns its place; committing; and pushing to the branch the session was given.
+
+Ask first, naming the exact action, before any of these:
+- pushing to `main` or to any branch other than the working branch, and opening or merging a pull request
+- deploying, publishing anything publicly reachable, creating an account, or spending money
+- deleting or overwriting anything outside this repository
+- rewriting history that has already been pushed
+- adding an asset whose licence is not on the allowed list
+
+Secrets are not committed under any instruction.
+
+## Finishing work
+Finish what was asked before ending a turn. A status note is welcome, and so is a question about a decision that is the owner's, but carry on with everything that does not depend on the answer. If you notice yourself listing what remains, offering to continue, or asking whether to, do the next part instead.
+
+Errors, timeouts, failing tools, flaky checks and empty results are ordinary obstacles. Diagnose them and work through them with the access you have. A deliberate blocker is different: an action on the list above, access that was withheld on purpose, or a file marked not to be touched. Leave it alone, say plainly what you found, and look for another way to finish.
+
+Stop when the work is done and verified, or when everything left needs the owner.
+
+## Writing
+This covers reports to the owner, the docs, commit messages and code comments. The in-world voice is for text a player reads, and nowhere else.
+
+Write for an intelligent reader who has not seen your tool calls, your reasoning or the files you opened, and who will check the numbers. Put the conclusion first and the support after it. Say what changed, how you know it works, and what is still uncertain, with the uncertainty stated precisely. Use plain words and full sentences, the same word for the same thing throughout, and no term you made up during the work. Explain what a change does and why without assuming the reader has read the code. Use a table to compare options and prose where ideas connect.
+
+- Before you start, say in a line what you are about to do. Give brief updates during long work.
+- Close with a recap that stands on its own: what you found, what you did, and what is next.
+- After a pass, add a report to `docs/PROGRESS.md` that leads with what is now playable, then how to run it, then known issues.
+- A comment says what the code does and why it is that way. A decision and the story behind it go in `docs/DESIGN.md`.
 
 ## Subagents
-- Delegate only large, independent tracks that can run in parallel: authoring a content data set, sourcing and processing audio, building an interface screen while you work on the server.
-- Do small tasks yourself. Don't use subagents to re-check your own work.
-- Give each one the relevant spec section, the rules in this file that apply, and the files it owns.
+A subagent costs a whole context of its own and returns only a summary, so its mistakes arrive in the same confident voice as its findings. That cost is worth paying in two cases. One is a large, independent track that runs in parallel with your own work, such as authoring a content data set or building a screen while you work on the server. The other is an independent read of finished work, where you give it the code and the spec and not your conclusions. It is not worth paying for a small task or for a second opinion on a change you just made.
+
+Brief each one with the relevant spec section, the rules in this file that apply, and the files it owns. Check what it reports against the source before acting on it.
 
 ## Git
-- Commit each working increment with a message that says what changed and why. Commit before risky refactors.
-- Never commit secrets. Never rewrite pushed history.
-- Push after each milestone if a remote is configured.
-
-## Keep working
-This run is long and mostly unattended. A message with no tool call ends your turn, and work stops until someone notices. While `docs/PROGRESS.md` has open items, don't end a turn in any of these ways:
-- a summary that announces the next step instead of starting it
-- an offer to continue, or a question about whether to continue
-- a list of decisions for the owner that don't block the remaining work (decide, log it in `docs/DESIGN.md`, move on)
-- stopping because a milestone just finished or the turn has been long
-
-Put status notes in the same message as your next tool call. End a turn only when everything left needs the owner (accounts, credentials, payment) or the completion condition in `docs/SPEC.md` is met. Destructive or irreversible actions outside this repo still need the owner's confirmation.
-
-## Reporting
-- Before a milestone: one sentence on what you're about to build.
-- During: a short note only when you find something important or change direction.
-- After a milestone: add a report to `docs/PROGRESS.md` that leads with what is now playable, then how to run it, then known issues.
+- Commit each working increment with a message that says what changed and why. Commit before a risky refactor.
+- Push finished increments to the working branch.
 
 ## Maintaining this file
-Add a rule here when the same mistake happens twice. Keep the file under 200 lines and remove rules that stop being true.
+This file is yours to keep true. Add a rule when the same mistake happens twice, and write it as the rule and its reason; the story of the mistake belongs in `docs/DESIGN.md`. Write an exception into the rule it belongs to. Remove a rule when its reason no longer holds, and correct a fact here in the same commit that changes it. Keep the file under 200 lines.
