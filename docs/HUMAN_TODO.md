@@ -206,6 +206,92 @@ and open the Bourse. Tell me anything that looks wrong and I will fix it.
 
 ---
 
+## 3c. Only you can check: a real phone
+
+**Status: this is the one thing the phone work has not had. It was built and
+checked on Chromium made to look like a phone, never on a phone.**
+
+What that covers: the layout at a phone's size, real touches (two at once
+included), and a whole first voyage with no key pressed (`pnpm play:phone`,
+30 checks). What it cannot cover is anything Safari on an iPhone does
+differently, and how any of it feels under a thumb.
+
+**Which iPhones.** By what the page uses it needs iOS 16.4 or later. That is
+worked out from the features, not tried on any version. An older phone will
+most likely show a blank page.
+
+**Turn the rotation lock off first** (Control Centre, the padlock with an
+arrow round it). An iPhone cannot be told by a page to turn, and with the
+lock on the sky stays on its "Turn it on its side" notice whichever way the
+phone is held. The notice says so.
+
+On the phone, open the single-player build's address (section 4.0) and turn
+the phone on its side. Then, in order:
+
+1. **Enter a captain.** Tap the callsign field and type. The page should not
+   zoom in when the keyboard comes up. If it does and stays zoomed, tell me
+   which field.
+2. **Fly.** Put a thumb down in the lower left and push: the stick should
+   come up under it, the hull should turn to where you push, and pushed to
+   its rim she should burn. A thumb put down and held still, in the very
+   corner included, should do nothing at all: no turn, no burn, no scroll,
+   no zoom, nothing selected and no menu.
+3. **Listen.** The engine should be heard from the first push of the stick.
+   The audio is started by your first press on the title screen, so it
+   should already be running by then. An iPhone's ring switch set to silent
+   mutes web audio; check that before reporting silence.
+4. **Two thumbs.** Hold the stick out and hold Brake with the other thumb.
+   She should stop, and go again when Brake is let go. Then, with the stick
+   still held, tap Mark: a hull should be marked. (On an earlier build a tap
+   did nothing while the other thumb was down.)
+5. **Land.** With a thumb still pushing the stick, tap Berth. She should fly
+   herself in and come alongside, and the thumb on the stick should not stop
+   her until it is moved.
+6. **Trade.** Open the floor, buy something, sell it, go back to the berth.
+   The list should scroll under a finger and Back to the berth should stay
+   at the foot of it.
+7. **Jump.** Launch, tap Chart, tap a lit system, tap Plot the course, then
+   tap Spool in the sky.
+8. **Turn it upright in flight.** It should ask to be turned back.
+9. **Lock the phone in the middle of a burn**, wait ten seconds, unlock it.
+   She should be where she was or coasting, not flown off under a stuck
+   engine; the stick should answer the next thumb; and the sound should come
+   back by itself or at your next press.
+10. **Pinch with two fingers on a berth's list.** Nothing should grow.
+
+Things I expect might be wrong on a real iPhone, each with what I would
+change:
+
+| What to look for | Why it might happen | What I would do |
+|---|---|---|
+| A dark bar down each side of the sky | Safari keeps a page clear of the notch unless the page asks otherwise, and this one does not ask | Let the sky run under the notch and move the instruments in from it. Not done blind, because getting it wrong hides instruments |
+| The bottom row of buttons under the home bar, or a swipe on it leaving the page | The bar is at the bottom centre, which is where Berth, Chart and Spool are; they stand off by the inset the phone reports | Raise the row |
+| Slow or uneven flight | The sky is drawn at two device pixels to one on a touch device, which may still be too many on an older phone | Settings → Effects → Plain first. Then tell me the phone and I will lower it |
+| The address bar taking about an eighth of the screen | Safari keeps it in landscape | Share → Add to Home Screen, and open it from there: no bars. See the note below |
+| A long press on a button raising a menu or a magnifier | iOS callouts, which the helm turns off in a way I could not test | Tell me which control |
+| No sound until a button is tapped in the sky, or none after the phone has been locked | Safari starts audio only inside certain presses and parks it when the phone is locked. The page starts it on the title and again on any press that finds it stopped; whether Safari accepts those presses is the part I could not run | Tell me when it went quiet and what you pressed |
+| Planets, rocks or the cloud behind them blank after switching to another app and back | A phone can take a page's graphics away while it is in the background. Tried here by taking them away on purpose: the sky did come back blank, and it is now built again when the graphics are given back. Whether an iPhone gives them back in the way that triggers this is the part I could not run | Reload the page, and tell me |
+| A thumb sliding in from the left edge going back a page | Safari's own gesture, which a page cannot turn off, and the stick is on that side | Open it from the home screen, where there is no such gesture; or start the thumb a finger's width in |
+
+**Add to Home Screen is a separate world.** An iPhone gives a page opened
+from the home screen its own storage. A captain made in Safari is not there,
+and the other way round. Pick one and stay with it. Opened from the home
+screen, the page can only keep the phone's screen awake on iOS 18.4 or
+later; before that the screen may dim during a long approach. That figure is
+from Safari's release notes as a second reader found them, not from a run.
+
+**If the helm is ever turned off by mistake** (Settings → On the glass →
+Off) there is nothing to press in the sky. Reload the page: it comes up at
+the title, which has Settings on it.
+
+**What is not built for a phone**, so does not need reporting: the Yard's
+editor is the desktop's, slid under the glass; chat can be read and not
+written, because there is no key to open it with; and flight is not laid out
+for a phone held upright. Section 5 has the decision about whether any of
+those should be.
+
+---
+
 ## 4. Deployment
 
 Everything that can be built is built: `Dockerfile`, `fly.toml` and
@@ -466,6 +552,52 @@ Not blocking: I have picked a defensible default and logged it in
   whether carriage at the new rates is worth taking against trading
   (`perUnit` in `commissions.json`); whether 60 damage is the right size for
   an accident (`tuning.law.strayDamage`).
+- **How far the phone goes.** You asked for flight by touch and a phone
+  layout of the instruments, with every other screen reachable by scrolling,
+  and that is what is built. Three things are not, and each is a decision:
+  the Yard's editor drawn for a phone, so a hull can be built by touch; a
+  way to write in chat without a keyboard; and flight held upright. Say
+  which, if any. To put the whole of it away again, set **Settings → On the
+  glass** to Off on the device, which leaves a phone with the small layout
+  and no helm; to take it out of the game, tell me and I will remove the
+  helm and restore the spec's non-goal.
+- **The stick steers the bow, not the course.** Pushed one way, she points
+  that way and burns; whatever way she already had on, she keeps, as with
+  the keys. A stick that steered her course instead, killing her drift for
+  you, would be easier on a phone and would be a different flight model from
+  the keyboard's. I have kept one model. `docs/IDEAS.md` has the other.
+- **A berth now judges an approach by the server's speed for her as well as
+  the one drawn.** This is for everybody, not only a phone: L, or Berth,
+  used to be refused as too fast on the first asking and have to be pressed
+  again. If you see a landing that waits longer than it should, this is
+  where to look (`berthSpeed` in `packages/client/src/flight/FlightView.tsx`).
+- **A screen taller than the window scrolls now.** The Register, Settings
+  and the credits used to be cut off at the foot of a short desktop window.
+  Say if a scrollbar turns up where there was none. The capture tool now
+  reports any screen larger than its window, and the sky and the berths are
+  not among them.
+- **Leaving the tab lets go of the controls.** For everybody: a hull used to
+  go on burning, turning and firing with whatever was held when the page was
+  hidden, for as long as the page stayed hidden. Now every control is let go
+  and the room is told at once. If you would rather a held key survived a
+  glance at another tab, say so (`letGo` in `FlightView.tsx`).
+- **The first press anywhere starts the sound.** It was started in the sky.
+  What a desktop hears differently is that buttons on the title, the
+  Register and Settings tick from the second press on, where they were
+  silent until the first flight. And the volumes you set are now the volumes
+  you get after a reload: they were being applied only when a slider was
+  next moved, so music turned off came back on. To have the title silent
+  again, tell me.
+- **The page cannot be pinched larger.** Two fingers on a list at a berth
+  zoomed the whole page, and it stayed zoomed in the sky where nothing could
+  undo it. The interface scale in Settings is the way to make things larger.
+  To allow pinching again at a berth, tell me; it needs the sky to undo it.
+- **On a phone a notice goes away by itself.** On a desktop a notice stays
+  over the travel line until something you do clears it, and that is
+  unchanged. On a phone it is along the top, where it covers things, so it
+  is up for as long as it takes to read (four to eighteen seconds by its
+  length) and then fades. There is no way yet to read one again; if you
+  miss them, say so (`docs/IDEAS.md` has the idea).
 - **Where the server runs.** It needs a host that stays up (section 4a is
   written for Fly.io; a home machine behind a tunnel works too). Say which.
 - **Whether this repository should have a `main`.** It has one branch,

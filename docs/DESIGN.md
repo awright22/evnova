@@ -1405,3 +1405,388 @@ build first said the work had to be merged to `main` to be published. That
 was assumed from the workflow's trigger and never checked against the
 repository, and it was wrong.
 
+### Touch flight and a phone HUD, 2026-11-29
+
+The owner wants to play the single-player build on a phone. Spec section 16
+lists "Mobile or touch support" as a non-goal, so this was asked and not
+assumed. Of four scopes offered, the owner chose the second: on-screen flight
+controls and a phone layout of the flight instruments, with every other
+screen made to fit by scrolling. A layout of every screen made for a phone,
+the Yard's editor included, was the larger option and was not chosen. The
+non-goal is lifted to that extent and no further, and the spec's line says
+so.
+
+It applies to both builds. The client is one client, and nothing here knows
+which world it is talking to.
+
+**2026-11-29. The helm on the glass is a third hand, and nothing behind the client knows.**
+The keyboard and the pad each produce a `FlightIntent` and a count of the
+presses that act once, and the frame loop merges them. The on-screen helm
+(`flight/touch.ts`, `hud/TouchHelm.tsx`) produces the same two things and is
+merged the same way. No message changed and the server cannot tell a thumb
+from a key. With the helm on the glass a keyboard still flies her, which is
+also how the capture tool drives a phone-sized page.
+
+**2026-11-29. The stick is a heading, not a rudder.**
+A key says "turn to port" for as long as it is held, and the captain watches
+the bow and lets go. A thumb on glass has nothing to find the centre by, so
+"hold it slightly left for exactly long enough" is not something it can do.
+The stick instead points where the bow should point, and the hull is brought
+round by `turnToward`, the same function an NPC pilot and the berth's helm
+steer with. Inside 72% of its travel it only turns, which is how a fixed gun
+is laid without closing; past that it burns, once the bow is within 0.45
+radians of the heading, and keeps burning until the thumb comes back inside
+56%. Two thresholds, because a thumb resting on one would light and cut the
+engine on alternate frames. The stick has no fixed place: it comes up under
+the thumb wherever that lands in the lower left of the glass.
+Two alternatives were set aside. Left and right buttons are the keyboard
+again and need the feel a thumb does not have. A stick that steers the
+velocity instead of the bow, cancelling drift for the captain, would be
+easier to travel by and is a different flight model from the one the game
+has: it is in `docs/IDEAS.md`.
+
+**2026-11-29. Presses that act once are counted in one place.**
+Each of the three hands had five counters and five methods to take them.
+They share `EdgeCounts` now (`flight/edges.ts`), and the loop asks every hand
+with `presses(edge, ...hands)`, which reads all of them: a count is cleared
+when it is taken, so stopping at the first hand that had a press would leave
+another's queued for the next frame.
+
+**2026-11-29. Whether the helm is drawn goes by the device's main pointer.**
+`(pointer: coarse)`: a phone or a tablet. A laptop with a touch screen has a
+finger available and is still flown from its keys, so "any pointer" was the
+wrong test. Settings has the choice, As the device asks, On or Off, and the
+flight view is rebuilt when it changes, as it is for the palette. The answer
+is put on the root as `data-touch`, with `data-glass="small"` beside it when
+either side of the screen is under 520 CSS pixels (`shell/glass.ts`). Two
+attributes and not a media query, because the same layout is asked for by
+two things and one of them is a setting.
+
+**2026-11-29. A small glass draws the world smaller.**
+At three pixels to the unit a phone held sideways shows about 245 units by
+115. The starter hull, at its 216 units a second, is across the long side in
+a little over a second, and the world a berth stands on (95 units in radius
+at the first one) is taller than the glass. `glassFit` (`flight/camera.ts`) scales the world
+layer by `(short side / 600) ^ 1.5`, floored at 0.4: 0.43 on a 343-pixel
+glass, 0.61 on a 430-pixel one, and exactly 1 at 600 and above, so no
+desktop or tablet window changes. Faster than in proportion because the
+instruments and the thumbs cost the same pixels on a small glass as on a
+large one. The backdrop is not scaled: stars drawn smaller are only drawn
+dimmer. The camera's look-ahead needed no change. It is at most 73 units,
+which at that scale and the camera's own zoom at speed is 78 pixels of a
+171-pixel half-height, or 46%. A 720-pixel desktop window already gives it
+50%.
+
+**2026-11-29. With the helm on the glass, what is read goes along the top.**
+The bottom corners are where thumbs are. The speed and gauges plate moves
+under the identity plate and the scope moves to the top right; the notice
+and the travel line are centred on the glass, over the helm's row of
+buttons. On a small glass the plates close up as well. What goes is what
+says a thing twice: the words "System" and "Purse", the draught's name, the
+heading and the burn gauge. The link and the count of contacts move under
+the scope. The mark's plate is third in the left column, because top centre
+is where the ticket and the range's bar are. The ticket is a three-line
+strip along the top in flight and a narrow card in a gutter beside the
+berth's terminal. A notice goes along the top too, drawn over the ticket
+while it is up: over the travel line, where the larger glass has it, a
+seizure's six lines pushed the travel line down onto the helm's buttons.
+How long it is up there is a decision of its own, further down.
+
+**2026-11-29. The ring of bearings is drawn in on a small glass.**
+The instruments above and the helm below leave a band about a third of the
+glass high. The ring is 24% by 14% of the glass there, against 33% by 26%,
+so a chevron and its label lie inside the band and a label hung outward
+from the east end stops short of the edge. Labels hung toward the hull were
+tried and ran across the hull itself.
+
+**2026-11-29. A landing is judged by the faster of two speeds.**
+This changes play on every device. The hull the client draws is predicted,
+and runs ahead of the server's by the length of the link. A berth judges an
+approach by the server's hull, which while she is slowing is still the
+faster. The helm asked as soon as the predicted hull was slow enough, the
+berth refused it as too fast, the helm let go, and the captain had to ask
+again for something the glass had shown as ready. The scripted voyage had
+been seeing this as "L pressed twice" on a slow page. The client now takes
+the faster of the predicted speed and the last speed the server reported,
+for the helm's request, for a press of L inside the roads, and for the "too
+fast" line. On the phone voyage the berth went from being asked twice to
+once.
+
+**2026-11-29. The travel line names the control the captain has.**
+It said L, B and J whatever the keys were bound to. It now names the bound
+key, or the word on the on-screen button. The ticket's line about controls
+has a second wording for the on-screen helm.
+
+**2026-11-29. Audio is asked to start on more kinds of gesture.**
+The flight view started its audio on the first key or pointer going down,
+once. A finger going down is not a gesture that lets audio start in Safari;
+the finger coming up is. It now listens for both, and for a click, until the
+mix is running. Not verified on a phone: see `docs/HUMAN_TODO.md`.
+
+**2026-11-29. A screen taller than the window scrolls.**
+This also changes desktop. The page never scrolled, and nothing else did
+either, so the Register, Settings and the credits were cut off at the foot
+of any window shorter than they are. `#root` scrolls now. The sky and a
+berth are exactly its height and do not move it. The full-page screens ask
+for `100dvh` after `100vh`, because on a phone `100vh` is the height with
+the browser's bar put away, which is more than is showing. It scrolls down
+and not across: an element made to scroll one way scrolls the other as well
+unless told not to, and what hangs over the side of a screen was cut off by
+the body before and is cut off by `#root` now.
+A picture cannot check any of this. The browser the captures are taken in
+hides its scrollbars, so a sky one pixel too tall, with a scrollbar down its
+side on a real desktop, looks exactly right in a capture. `pnpm shots` now
+measures how far the page reaches past the window, down and across, and
+says so for every screen where it does.
+
+**2026-11-29. Each counter fits a small glass by the smallest change that works.**
+The berth's terminal scrolls, and its three buttons stand in a gutter down
+the right so that Launch is never scrolled away from. The Staple, Offers,
+Convoy and the Moorings were already panels that scroll; they lose their
+margins, and the Staple's way back is pinned to its foot. The Factor's board
+is two columns, lists on the left and the document on the right. The chart
+keeps its three buttons on the glass and the reading beside it scrolls. The
+Bourse is one column that scrolls under a pinned head. The Yard's editor is
+not redrawn: its three columns stand at their own widths and the glass
+slides along them, with the way back to the berth fixed in the corner. It
+can be opened, read and left on a phone. Drawing a hull on one by touch has
+not been designed or checked.
+
+**2026-11-29. Under the on-screen helm the sky is drawn at no more than two device pixels to one.**
+A phone has three and a small processor to fill them with. Two is under
+half the pixels to shade. Desktop is unchanged.
+
+**2026-11-29. Held upright, the flight view asks to be turned.**
+There is no room for a sky between two thumbs on a glass 390 pixels wide,
+and a second layout for it was not in what was asked. The berth and the
+counters do lay out upright, as one column.
+
+**2026-11-29. The page can be put on a phone's home screen.**
+A web manifest, three bitmaps drawn from one SVG by `pnpm icons`, and the
+two tags an iPhone reads. Opened from there the browser's bars are gone,
+which on a phone held sideways is about an eighth of the height. It has not
+been tried on a phone. A world kept in the browser is not the world the
+home-screen copy sees: on an iPhone they are separate stores.
+
+**2026-11-29. Two tools play a phone: `pnpm shots -- --phone` and `pnpm play:phone`.**
+The first captures every screen on a page the browser treats as a phone, and
+is how the screens that did not fit were found: on its first run 4 of 47
+could not be driven at all, each because a control was under something or
+off the glass. The second flies the scripted first voyage with touches only
+and counts key presses, which must come to none. The voyage is the same one
+the other sessions fly; what differs is a `Hands` object (`tools/play/src/hands.ts`).
+One thing about the browser's protocol was found by experiment and is
+written where it is used: an event that lifts a finger names the finger
+that is leaving, not the ones that stay. Both tools are Chromium behaving as
+a phone. Neither is Safari, and neither is a hand.
+
+**2026-11-29. A scripted finger drags and rests. It does not flick.**
+The phone voyage scrolled the berth with a finger and then pressed Settings,
+and passed six times running. Every one of those runs was started with
+`--shots`. Started plain, as CI starts it, it stopped at Settings twice out
+of twice, at full speed and six times slower: the berth was still up and
+the press had done nothing. A finger lifted while it is still moving is a
+flick, the browser lets the list coast on, and the next tap anywhere on the
+page stops the coast and presses nothing. That is how a phone behaves and
+not a fault in the berth; the picture `--shots` took between the scroll and
+the press had been giving the list time to stand still. Tried against a
+page that counted clicks: lifted 41 ms or less after its last move, the
+list coasted (199 pixels to 230) and the tap was swallowed; at 61 ms and
+more it stayed and the tap pressed. `Touches.liftAtRest` rests 250 ms and
+then lifts, and the berth is scrolled with that. The rest is a floor and
+not a wait for the machine: a slow one only rests longer. The stick and the
+held buttons are on surfaces that do not scroll and need none.
+
+**2026-11-29. The helm on the glass makes no sound of its own, and the table says so.**
+Its buttons are marked so that the interface tick is not played for them: a
+thumb is heard as the key it stands for. The feedback table has three rows
+for it, and `FEEDBACK_SOUNDS` maps each to the sounds of what the control
+does. The unit test that reads the table out of the art direction is what
+asked for the mapping: it failed on the three rows the day they were
+written.
+
+**2026-11-29. An independent read of the finished work, and what it found.**
+The whole change was given to a second reader with the code and the goal and
+none of my conclusions, and asked what works in Chromium and fails on an
+iPhone, what could leave a control stuck on, and what the shared stylesheet
+changes did to a desktop. It found four faults in the helm that no check of
+mine could have: each of my checks pressed one control at a time, or pressed
+the stick dead centre. The next seven entries are what was done about them.
+Each was checked against the code, and where a browser could show it, in a
+browser, before anything was changed. The reader's claims about Safari are
+from search results and memory, not from a run, and are marked so in
+`docs/HUMAN_TODO.md`.
+
+**2026-11-29. A button pressed once acts when the pointer comes up, not on a click.**
+A browser makes a click out of a lone finger only. With one thumb on the
+stick, the other thumb's tap on Mark, Berth, Chart, Spool or Board was a
+touch that landed and lifted and no click at all: tried against a page that
+listed what a button received, a second finger got `pointerdown` and
+`pointerup` and nothing else. So a captain could not mark a hull or ask for a
+berth while steering. `Tap` now acts on the pointer coming up inside the
+button, as `Hold` always acted on it going down. A click still acts when no
+pointer has just been dealt with, because that is how a key presses a
+focused button and how a screen reader presses anything.
+
+**2026-11-29. The stick's centre is where the thumb landed, to the pixel.**
+The centre was held fifty pixels in from the edges of the stick's part of
+the glass, so that the whole stick was drawn on it, and the thumb was then
+measured from that centre. A thumb landing within 39 pixels of an edge was
+read as a turn, and within 14 as a burn toward the edge. The corner of the
+glass is where a thumb rests. The centre is the landing point now and only
+the drawing is kept on the glass (`stickUnder`, `stickDrawnAt`, both pure
+and tested). The phone voyage puts a thumb four pixels in from the corner
+and reads what the stick shows: "held" now, "burn" against the old code.
+
+**2026-11-29. A stick that has not moved since the helm was given away is not steering.**
+Any touch of the captain's own helm takes it back from a berth's pilot, and
+a thumb pressing Berth usually has its partner still on the stick, pushed
+toward the berth. Once Berth could be pressed at all with the stick held,
+that thumb took the helm back on the next frame and Berth did nothing that
+could be seen. The stick as it stands when the helm is given is set aside
+(`TouchInput.give`). It is the captain's again when it is let go and pushed,
+brought to the middle and pushed, or swung 0.6 radians from where it was. A
+key held when L is pressed still takes the helm back at once, as before.
+
+**2026-11-29. A page that is put away lets go of everything, and tells the room.**
+This changes play on a desktop too. A hidden page draws no frames, so no
+frame told the room the controls had been let go, and a room goes on with
+the last input it was sent for as long as the captain is joined. A phone
+locked in the middle of a burn burned on and fired on. So did a tab left for
+another with a key held. On `visibilitychange` to hidden, `pagehide` and
+`blur`, every hand lets go and the session sends one input that asks for
+nothing, at once (`Session.rest`). When everything is let go like this the
+helm is also drawn afresh, so a control is never left looking held by a
+thumb whose lifting the browser did not report; and a thumb the browser took
+away without a word no longer keeps the stick from the next one.
+
+**2026-11-29. The first press anywhere builds the mix and starts it.**
+This changes a desktop. Audio was built in the sky, by the first key or
+press there. On a phone the first thing done in the sky is a thumb dragging
+the stick, and a phone's browser does not start audio for a drag. A press on
+the title is a press, so `listenToControls` builds and starts the mix on the
+first click anywhere, silently, and starts it again on any later press that
+finds it stopped: a phone parks its audio when it is locked, in a state the
+code used not to resume from. What a desktop hears differently: buttons on
+the title, the Register and Settings tick from the second press on, where
+they were silent until the first flight or the first stamp.
+Looking at how the mix is built found a fault that was already there.
+Settings are applied before any mix exists, and the volumes were only ever
+given to a mix that did. A mix was built at the default volumes and stayed
+there until a slider was next moved, so music turned off came back on every
+time the page was opened. The volumes are kept for the mix now and given to
+it when it is built (`setMixVolumes`).
+
+**2026-11-29. The page is not pinched.**
+`touch-action: pan-x pan-y` on the page, and `preventDefault` on an iPhone's
+own `gesturestart` for the versions that do not take the stylesheet's word.
+Pinching was allowed everywhere but the sky. A page pinched larger at a
+berth stayed larger in the sky, where nothing could pinch it back and the
+helm's buttons could be off the edge of the glass. The interface has its own
+scale in Settings.
+
+**2026-11-29. On a small glass a notice stands down once it has been read.**
+I had put a phone's notice along the top on the grounds that it is up for
+seconds. It is not: the client keeps a notice until the next intent the
+server accepts, which in flight can be minutes, and on a phone that put a
+seizure's six lines over the ticket and the scope for as long. A larger
+glass is unchanged; its notice covers nothing. On a small one a notice is up
+for 70 ms a character, never under 4 s or over 18 s, and then fades
+(`hud/notice.ts`). What it said that lasts, what is owed and the time left
+to settle it, is a line of the identity plate already.
+Two things follow. The same words said twice have to be seen twice, and a
+berth refuses a second approach in the same sentence as the first, so
+notices are counted where they are made (`GameClient`, `Session`) and the
+count travels with the words. And half a scope under the edge of a notice is
+neither: a notice under 140 characters stands between the plates and the
+scope, and a longer one is set across to the edge of the glass with the
+scope not drawn while it is up.
+
+**2026-11-29. On a small glass what is said in chat goes along the top.**
+It hung under the left plates. With a mark's plate in that column it ran
+down over the travel line and the stick, one sentence drawn across another.
+It is in the strip between the plates and the scope now, the last two
+things said and no more, and not shown while the ticket or the range's bar
+has that strip. An
+open composer always is: a captain typing into something they cannot see
+has lost the helm to it without knowing why.
+
+**2026-11-29. The sky is built again when its graphics are taken away and given back.**
+The second reader raised this from memory, as something outside the change:
+a phone drops the graphics context of a page in the background, and the
+worlds, the rocks and the cloud behind them are drawn once at the start and
+kept. It could be tried here, so it was. With the context lost and restored
+on purpose, the sky came back as stars and a hull: no world, no ring, no
+cloud. The renderer picks a new context up by itself and redraws what is
+drawn every frame, and nothing redraws what was kept. The view now asks to
+be built again when the context is restored (`onRebuild`), which is the
+path a change of palette already takes and the only one that draws all of
+it. Tried again, the world and the cloud are back. Whether an iPhone hands
+the context back in the way that fires this is not something I could run.
+The phone voyage now takes the context away and waits for a new sky. Its
+first run failed, and the fault was the check's: it asked for the context
+back from inside the event that says it is lost, which a browser refuses
+until that event has been heard out, and says so only in its console. The
+page was left with no graphics at all and the rest of that run went wrong
+behind it. The check asks a task later now, and stops with the reason if the
+context is not given back.
+
+**2026-11-29. A Settings track is never wider than its page.**
+The shell's grid asked for tracks of at least 380 pixels. A phone held
+upright is 360 to 430 wide, and upright is how a link is first opened.
+Measured, every panel ran 3 pixels past the edge at 393 and 36 at 360; with
+the page no longer scrolling sideways that part was simply cut off. The
+least track is `min(380px, 100%)` now. A desktop's tracks are unchanged.
+
+**2026-11-29. The phone voyage does not assume where a reload brings her back.**
+Its last step turns the helm off, launches, reloads the page and puts the
+helm back from the title. It then waited for a sky. The single-player world
+is written down on a schedule and when the page is hidden, so whether a
+launch a second old has been kept by the time the page reloads depends on
+the machine: slowed six times it always had been, and at full speed twice it
+had not, and she came back alongside the berth she had just left. That is
+the game working. The step takes either now, and from a berth launches her
+again with a tap. `play:solo` reloads too, and already waits for the world
+to say it has been kept; it checks that a reload loses nothing, so it has to.
+
+**2026-11-29. The capture's gunner checks that its rounds are landing.**
+The last desktop sweep could not drive one screen, `posted`, which had been
+captured in every sweep before it. The gunner the captures fight with turns
+until it reckons it is on its mark and then holds the trigger. The
+reckoning is a tolerance worked out from an assumed width of hull, and
+close in it is generous: half a radian. That time it stopped 0.25 radians
+off a mark 68 units away, inside the tolerance, and missed from there for a
+minute while the mark's shield came back to full. Nothing in the game had
+changed between the sweep that captured it and the one that did not; it was
+where the hull happened to stop. The gunner now watches what its mark has
+left, and when it reckons it is on and nothing has told for six seconds it
+halves the tolerance and comes round again. It did so once in the next run,
+on the range, and hit.
+
+**2026-11-29. At a berth the list scrolls, and the three buttons that leave it stay.**
+This changes a desktop, and it was wrong before this work began. The
+berth's terminal is 942 pixels tall with every service a berth can have. On
+a window 900 high, which is a common laptop, Chart, Settings and Launch
+stood at 914 to 942: below the bottom of the screen, with nothing that
+scrolled. A captain with a mouse could not see the way out. It was found by
+the desktop sweep's picture of a berth looking wrong, and settled by
+building the commit before this work and measuring the same screen. My
+first answer, earlier in this work, was to let the whole terminal scroll.
+That made the buttons reachable and still started them below the fold. The
+answer a phone already had is the right one for every glass: what leaves
+the screen is never what scrolls away. The terminal's third row is now no
+taller than what is left, the list scrolls inside its own panel, and its
+bottom edge fades when there is more below (`useScroller`). Measured after:
+the buttons at 848 to 876 on a 900-pixel window, 716 to 744 on a 768-pixel
+one, and where they always were at 1080. A phone keeps its own arrangement,
+the whole column scrolling beside a gutter that holds the three buttons.
+
+**2026-11-29. Chat at rest has a capture of its own.**
+The one chat capture was of the composer open, which is the state a captain
+is in for seconds at a time. The fault on a small glass was in the other
+one, the last lines said with the composer shut, and no capture showed it
+on purpose: it was found because another capture happened to have a mark up
+while somebody was speaking. `chat-at-rest` is that state, so the sweep is
+48 screens.
+
+No dependency was added.

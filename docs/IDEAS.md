@@ -207,3 +207,55 @@ is a testing tool, and each of these would make it more than that.
 - **Offline, installed.** With a service worker caching the files, the
   single-player build would open with no connection at all and could be
   installed as an app. Nothing in it needs a network once it has loaded.
+
+---
+
+## On a phone
+
+Parked from the touch pass of 2026-11-29. The owner asked for flight by
+touch and a phone layout of the instruments; these are what that did not
+include.
+
+**A stick that steers the course.** The on-screen stick points the bow, and
+the hull keeps whatever way she has on, as with the keys. The alternative
+burns along whatever separates her velocity from the one the stick asks
+for, the way the berth's helm already does, so "push where you want to go"
+is the whole of flying. It would make travel on a phone much easier and
+fights odder, because the bow would stop following the thumb.
+*Cost: small to build, since `arriveAt` is most of it. The real cost is
+two flight models: a phone captain and a keyboard captain would not be
+flying the same hull.*
+
+**Press a bearing to make for it.** The chevrons round the hull already name
+each berth. Pressed, one could set the helm for that berth, where Berth
+only ever means the nearest.
+*Cost: small. The labels are 11px and would need a larger reach than they
+have a look.*
+
+**The Yard for thumbs.** The editor on a phone is the desktop's three
+columns slid under the glass. A version made for one would pick a fitting
+from a drawer and place it with a press, with the survey and the bill on a
+second sheet.
+*Cost: large. It is the most pointer-bound screen in the game.*
+
+**The last notice, again.** On a phone a notice is along the top and
+stands down once there has been time to read it, where a larger glass keeps
+it up until something clears it. What it said that lasts is on the identity
+plate, but the sentence itself is gone. A press on the identity plate could
+bring the last one back for another reading.
+*Cost: small. The words and their count are already carried to the HUD.*
+
+**Chat without a keyboard.** Lines can be read on a phone and not written:
+the composer opens on Enter. A button for it is small; a composer that
+shares a sideways phone with its own keyboard is not.
+*Cost: small for the button, medium to make it pleasant.*
+
+**Flight held upright.** The sky over the helm instead of between the
+thumbs. Plenty of phone games are played this way.
+*Cost: medium. A third arrangement of every instrument, and a narrower sky.*
+
+**The single-player build offline.** With a service worker the published
+site would open with no connection at all: everything it needs is already
+static, and the world is already kept on the device.
+*Cost: small, plus the care any cache needs so an old build is not served
+for ever.*

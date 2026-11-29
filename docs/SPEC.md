@@ -230,7 +230,10 @@ Tools, built early and kept current:
 
 Don't build these. Put related ideas in `docs/IDEAS.md`.
 
-- Mobile or touch support.
+- Mobile or touch support. *Lifted in part at the owner's request, 2026-11-29: the game can be
+  flown on a phone held sideways, by a helm drawn on the screen, and every screen can be reached
+  on one by scrolling. A layout of every screen made for a phone is still not built. See
+  `docs/DESIGN.md`, "Touch flight and a phone HUD".*
 - More than one server process, sharding or matchmaking.
 - Ships that split into separate pieces when modules are destroyed.
 - Player-owned stations, territory control, or player-founded corporations.

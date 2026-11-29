@@ -5,9 +5,12 @@ tracks what is done. Update it in the same commit that completes an item.
 
 **Current state: M0–M10 complete, then a ship rendering pass (2026-11-21),
 a deep pass over interface, graphics and mechanics (2026-11-28, closed
-2026-11-29 with everything run on it), and a single-player build that runs
-the whole game in one browser tab (2026-11-29). What is still open is listed
-under the known issues of the last two reports, at the end.**
+2026-11-29 with everything run on it), a single-player build that runs
+the whole game in one browser tab (2026-11-29), and a helm drawn on the
+screen with a phone's layout, so the game can be flown on a phone held
+sideways (2026-11-29; checked on a browser behaving as a phone, never on
+one). What is still open is listed under the known issues of the last three
+reports, at the end.**
 
 Legend: `[ ]` open · `[x]` done · `[~]` in progress
 
@@ -1765,6 +1768,14 @@ single-player build and looked at.
   What made the helm let go was not captured: the refusal line, if there was
   one, had cleared by the time the session looked. It is how the first
   voyage failed on GitHub's runner before it was changed to ask again.
+  *Later the same day, in the touch work below:* the phone voyage did
+  capture it. The line was "too fast to be taken alongside": the client
+  asked for the berth by the speed of the hull it draws, and the berth
+  judges by the server's, which is still the faster while she slows. The
+  client asks by the faster of the two now. Since then every landing in a
+  slowed session has taken one press: one here with L, and four by the
+  Berth button across two runs of the phone voyage. Five landings is not a
+  proof, and the sessions still ask again if they are refused.
 - **`pnpm verify:orders` is sensitive to a busy machine.** It failed 18 of 24
   once, when it ran at the same moment as a browser session rendering in
   software on every core, and passed 24 of 24 on three runs alone. Its world
@@ -1780,3 +1791,261 @@ single-player build and looked at.
   WebAssembly. GitHub Pages sends no such policy. A host that does would need
   PixiJS's `unsafe-eval` module and a non-WebAssembly SQLite, neither of which
   is here.
+
+---
+
+## Touch flight and a phone HUD — 2026-11-29
+
+The owner wants to play the single-player build on a phone, and chose, of
+four scopes offered: on-screen flight controls and a phone layout of the
+flight instruments, with every other screen made to fit by scrolling. This
+is the record of building that. Spec section 16 listed "Mobile or touch
+support" as a non-goal; it is lifted to this extent and the spec says so.
+
+**None of it has been on a phone.** It was built and checked on Chromium
+made to look like one: a phone's viewport and real touches. That finds a
+control that cannot be reached and a screen that cannot be left. It does not
+find anything Safari on an iPhone does differently, and it says nothing
+about how the stick feels. `docs/HUMAN_TODO.md` section 3c is the list for a
+real phone.
+
+### What is now playable
+
+The game, on a phone held sideways, with no keyboard.
+
+- **A helm on the glass.** A stick under the left thumb: push it where she
+  should point and she comes round to it; push it to its rim and she burns.
+  It comes up wherever the thumb lands in the lower left of the screen, and
+  a thumb that lands and rests has pushed it nowhere. Under the right thumb,
+  Guns, Brake and Mark, and Racks on a hull that has them. Along the bottom
+  between them, Berth, Chart, and Spool once a course is plotted; Board when
+  something is adrift alongside. Every one of them works while the other
+  thumb is on the stick. Berth is the same helm L is: from anywhere, it
+  flies her to the nearest berth and brings her alongside, and a thumb still
+  resting on the stick does not take her back until it moves.
+- **Instruments that fit.** Speed, the three gauges, the purse, the system,
+  the scope, the mark and the travel line are all there, closed up along the
+  top edge, and the world is drawn at 0.43 of its desktop size on a 343-pixel
+  screen so there is sky round the hull to fly by. A notice goes along the
+  top, stays as long as it takes to read, and stands down. What is said in
+  chat goes there too, the last two lines of it.
+- **Every screen can be reached and left.** The berth scrolls with Chart,
+  Settings and Launch always on the glass. The Staple, the Factor's board,
+  Offers, Convoy, the Moorings, the Bourse and the chart each fit by
+  scrolling, with the control that leaves them kept in view. The Yard's
+  editor is the desktop's, slid under the glass, with its way out pinned in
+  the corner: it can be read and left, and has not been made to draw a hull
+  by touch. Held upright, the title, the Register, Settings and a berth lay
+  out as one column, and the sky asks to be turned.
+- **It comes on by itself.** Where a device's main pointer is a finger the
+  helm is drawn and the layout is the small one. Settings → On the glass
+  turns it on or off anywhere.
+- **It puts up with a phone.** Locked or put behind another app, the hull
+  lets go of every control; the sound is started again by the next press;
+  and a sky whose pictures the phone threw away is built again.
+- **It can go on the home screen**, where the browser's bars are not in the
+  way. Not tried on a phone.
+
+It is in both builds. Nothing on the wire changed, and the server cannot
+tell a thumb from a key.
+
+### What changed for a captain with a keyboard
+
+Listed in full, because the design is mine to account for.
+
+- **A landing asked for once is given once.** L from open space, or inside
+  a berth's roads while still slowing, was sometimes refused as too fast and
+  had to be pressed again. The client asked as soon as the hull it draws was
+  slow enough; the berth judges by the server's hull, which while she is
+  slowing is still the faster. It now waits for both. The "too fast" line on
+  the glass goes by the same figure.
+- **Leaving the tab lets go of the controls.** A hull went on burning,
+  turning and firing with whatever was held when its page was hidden, for as
+  long as it stayed hidden: a hidden page draws no frames, and a room
+  repeats the last input it was sent. Every control is let go now and the
+  room is told at once.
+- **The first press anywhere starts the sound.** It was started in the sky.
+  Buttons on the title, the Register and Settings now tick from the second
+  press on, where they were silent until the first flight or stamp.
+- **The volumes that were set are the volumes after a reload.** A fault that
+  was already there: the volumes were given only to a mix that existed when
+  Settings were applied, which at start-up is never. Music turned off came
+  back on every time the page was opened, until a slider was next moved.
+- **The travel line names the key that is bound.** It said L, B and J
+  whatever they had been rebound to.
+- **At a berth, Chart, Settings and Launch are always on the screen.** On a
+  window 900 pixels high or less they were not: the terminal is 942 pixels
+  tall, those three buttons are its last row, and nothing scrolled. The list
+  of services scrolls inside its panel now, with a fade at its foot when
+  there is more, and the three buttons stay. This was so before this work.
+- **A screen taller than the window scrolls.** The Register, Settings and
+  the credits were cut off at the foot of a short window. So was the chart,
+  whose three buttons went off the bottom. The page scrolls down and never
+  across.
+- **A system on the chart is easier to press.** Its reach is larger than its
+  dot. Its look is the same.
+- **The sky is built again if the browser takes its graphics away.** It came
+  back as stars and a hull, with no worlds. Rare on a desktop; a phone does
+  it to a page left in the background.
+- **A window under 520 pixels on either side gets the phone's layout**, and
+  one under 600 on its short side draws the world smaller. No ordinary
+  desktop or tablet window is that small.
+- **Settings has a new block, On the glass**, and its panels now narrow to
+  fit a window under 396 pixels wide, where they ran off its side.
+- **The page does not rubber-band, and a sideways swipe on a trackpad does
+  not take the browser back a page.** `overscroll-behavior: none` on the
+  page. It was put there for a thumb, and it holds for a trackpad too.
+
+Everything else on a desktop is meant to be exactly as it was, and the full
+desktop sweep was run and looked at to check: see Verification.
+
+### How to run it
+
+```
+pnpm play:phone                 # build the single-player site and fly it by touch: 30 checks
+pnpm play:phone -- --shots      # and keep a picture of each stage, in artifacts/phone/
+pnpm shots -- --phone           # every screen as a phone sees it, into artifacts/shots-phone/
+```
+
+On a desktop, to see it without a phone: Settings → On the glass → On, and
+make the window short. On a phone: publish the single-player build
+(`docs/HUMAN_TODO.md` 4.0) and open its address.
+
+### How it is put together
+
+`docs/DESIGN.md` has the decisions; `docs/ART_DIRECTION.md` section 3 has the
+rules for the helm and for a small glass.
+
+- `flight/touch.ts` is the third input beside the keyboard and the pad. It
+  turns where the stick is into the same turn, burn and brake a key gives,
+  using the steering function the NPCs fly by. `hud/TouchHelm.tsx` draws it
+  and reports the thumbs.
+- `flight/edges.ts` counts presses that act once, for all three inputs.
+- The root element says two things, `data-touch` and `data-glass`, and every
+  stylesheet answers to those.
+- `flight/camera.ts` has `glassFit`, the one function that draws the world
+  smaller on a small glass.
+- `hud/notice.ts` is how long a notice stays on a small glass, and how the
+  same words said twice are known to be two notices.
+- `tools/play/src/hands.ts` is how a scripted session presses things: with
+  keys, or with touches sent through the browser one finger at a time.
+
+### What the checks found
+
+Each of these was found by a tool, a picture or a second reader, and not by
+my reading my own code. Seven are about the tools.
+
+| Found | By | What was done |
+|---|---|---|
+| The first Berth was refused as too fast and had to be pressed again | The phone voyage, which counts presses | The client was asking by the speed of the hull it draws; the berth judges by the server's, which is the faster while she slows. It asks by the faster of the two now, on every device |
+| 4 of 47 screens could not be driven at phone size: two of the Yard's, the Bourse's orders, and the Moorings | The first phone sweep | Three were controls off the glass. The Yard is three columns the glass slides along now, and the Bourse one column that scrolls. The fourth was the capture's own fault, further down |
+| The Yard's way out could not be pressed | The same sweep | It was pinned inside a panel with clipped corners, and a clipped panel takes no press outside its outline. It is a button of its own now, outside every panel |
+| The Staple's Buy and Sell lay under the berth's three buttons; the chart's three buttons were below the fold; the Register and Settings were cut off at the foot with nothing to scroll | Looking at that sweep's pictures | The berth's buttons no longer stand over a counter; the chart's reading scrolls and its buttons stay; the page scrolls |
+| The brake could not be held while the stick was | The two-thumbs check | The tool, not the game. The browser's protocol lifts the finger an end event names, and the tool was naming the ones that stayed |
+| Three rows of the feedback table had no sound mapped | `pnpm check`: the unit test that reads the table out of the art direction | Mapped, to the sounds of what each control does. The helm has no voice of its own |
+| The press on Settings after scrolling the berth did nothing | `pnpm play:phone` started with no flags, at both speeds | The tool, not the game. Its scroll was a flick, and a tap that lands while a flicked list is coasting stops the list and presses nothing, on any phone. Six earlier runs had all been started with `--shots`, whose picture gave the list time to stop. Measured: lifted 41 ms or less after its last move a drag coasts, at 61 ms and more it does not. The scroll rests 250 ms before it lifts now |
+| The Moorings could still not be captured after the layouts were fixed | The second phone sweep | The capture, not the game. It left the Yard by a button it found by where it stood in the page, and that button had moved. It finds it by what it is called now |
+| A scrollbar could not have been seen in any picture | Reasoning about the capture browser, which hides them | `pnpm shots` now measures how far each screen reaches past its window and says so. Making the page scroll down had also made it scroll across, which the body used to cut off; it is cut off again |
+| Mark, Berth, Chart, Spool and Board did nothing while the stick was held | A second reader, given the code and none of my conclusions; then a page that listed what a button received | A browser makes a click out of a lone finger only. The buttons act when the pointer comes up |
+| A thumb resting in the corner of the glass was read as a hard push | The second reader; then the phone voyage against the old code, where the stick showed "burn" four pixels in from the corner | The stick's centre is where the thumb landed, and only its drawing is kept on the glass |
+| Berth pressed with a thumb still on the stick was taken back on the next frame | Following from the two above; then the phone voyage with the fix removed, where Berth was pressed 71 times and she never came in | A stick that has not moved since the helm was given away is not steering |
+| A phone locked in the middle of a burn would burn on | The second reader, from the server's own code | Every control is let go when the page is hidden and the room is told at once |
+| The phone voyage's last step failed twice at full speed and never when slowed | The final sequence | The check, not the game. It reloaded the page straight after launching and then looked only for a sky. Whether the launch had been written down by then depended on the machine, and when it had not she came back alongside, as she should. The check takes either, and launches from a berth by a tap |
+| Planets, rings and the nebula gone after the graphics context was lost and given back | The second reader, from memory; then tried, and true | The sky is built again when the context is restored |
+| The check written for that failed on its first run, and the rest of the run went wrong behind it | The final sequence | The check, not the game. It asked for the context back from inside the event that says it is lost, which a browser refuses, and left the page with no graphics. It asks a task later now |
+| On a phone a notice would have sat over the scope for minutes | Looking at the final phone sweep, then reading how a notice is cleared | I had assumed a notice is up for seconds. On a small glass it now is |
+| On a phone chat ran down over the travel line, one sentence across another | The same sweep, in a capture that happened to have a mark up while somebody spoke | Chat goes along the top there. A capture of chat at rest was added, so the sweep is 48 screens |
+| Settings held upright ran past the side of the glass: 3 px at 393 wide, 36 at 360 | The second reader; then measured | A Settings track is never wider than its page |
+| Music turned off came back on at every reload | Reading how the mix is built, while changing when | The volumes are kept for the mix and given to it when it is built |
+| One capture, `posted`, could not be driven in the last desktop sweep | That sweep | The capture's gunner, not the game. It stopped inside its own aiming tolerance, held the trigger and missed for a minute. It now watches whether its rounds are landing and aims tighter when they are not |
+| On a 900-pixel desktop window a berth's Chart, Settings and Launch were off the bottom of the screen | The final desktop sweep's picture of a berth; then the commit before this work, built and measured: the buttons at 914 to 942 | The list scrolls in its own panel and the buttons stay: 848 to 876 at that size, 716 to 744 at 768 |
+| On a phone the tail of a chat line showed under a short notice, and the berth showed as slivers of words round a counter | The same sweep, at phone size | What stands in a notice's strip waits while it is up; the ground behind a counter is solid on a small glass |
+
+The phone voyage has four new checks for these and one changed, which is
+how it went from 26 to 30. Three of the five (the thumb in the corner,
+Chart with the stick held, and Berth pressed with the stick held, which is
+the changed one) were each run once against the fault they are for, with
+the fix taken out, and failed, before they were trusted. The other two (the
+page put away, the graphics taken away) were not run that way; what they
+look for was seen to be wrong by hand before the fix and right after it.
+
+### Verification
+
+Everything below was run on the finished tree, after the last change, one
+check at a time: two browser runs on this machine at once give false
+failures. The browser is headless Chromium throughout.
+
+| Check | Result |
+|---|---|
+| `pnpm check` | typecheck and lint clean; 1,067 tests in 63 files: 1,021 before this work and 46 new |
+| `pnpm play:phone` | 30 of 30, twice running. Berth pressed once at both berths. At full speed the reload at the end brings her back alongside and she is launched by a tap; slowed, it brings her back to the sky |
+| `pnpm play:phone -- --slow 6` | 30 of 30. Berth pressed once at both berths |
+| `pnpm play:solo` | 41 of 41, and again with every page six times slower; L pressed once in both |
+| `pnpm play:new` | 14 of 14, and again at six times slower |
+| `pnpm play:late` | 29 of 29 |
+| `pnpm verify` | passed: two browser clients on one server, drift 0.0000 on both |
+| `pnpm verify:travel` | 6 of 6 |
+| `pnpm audio` | passed: all twelve sounds a scripted session can cause were heard |
+| `pnpm shots -- --phone` | 48 of 48 at 734 by 343. Larger than the window, so scrolling: Settings, the credits, the Register's two pages, the admin page, the two screens about a failed link, and the two developer hull sheets. Not the sky, a berth, a counter or the chart |
+| `pnpm shots` | 48 of 48 at 1440 by 900. Larger than the window: Settings, and the two developer hull sheets. Not the sky, a berth, a counter, the chart, the title, the Register or the credits |
+| `pnpm build`, `pnpm build:solo` | both build. The client's script is 1,340.80 kB (409.79 kB gzipped), 12.90 kB more than before this work (4.38 kB gzipped), and its stylesheet 116.67 kB (18.11 kB gzipped). The single-player site is 3.8 MB in 49 files without source maps; five of the files are the manifest and the icons |
+| By hand, in the same browser | The sky, a mark, a landing and a berth at 667 by 320. The title, the Register, the recovery phrase, the turn notice and Settings held upright at 393 by 760, and Settings at 360 by 740. A berth at 1440 by 900, 1366 by 768 and 1920 by 1080, on this tree and on the commit before the work. The sky before and after its graphics context was taken away and given back |
+
+Pictures looked at from the two final sweeps, against `docs/ART_DIRECTION.md`.
+At phone size: the sky at rest and under burn, a mark, a fight, a seizure's
+notice, a posting's notice, chat at rest and with the composer open, the
+ticket, a hint, a lane spooling, the range, the berth, the Staple. At
+desktop size: the sky, the ticket, a fight, a seizure's notice, chat at
+rest, the chart, the berth, the Staple, the Yard, Settings top and foot.
+
+Not run for this work: the fourteen `verify:<area>` checks that drive the
+server through bots with no browser (authority, persistence, trade, yard,
+bourse, convoy, standing, mining, boarding, loss, orders, range, admin,
+seizure), `pnpm sim`, `pnpm arena` and `pnpm perf`. Nothing under
+`packages/server`, `packages/shared` or `packages/solo` changed, and none
+of the tools those checks are made of did either: `git status` shows it.
+
+### Known issues
+
+- **Not run on a phone, and not in Safari.** Stated above; it is the main
+  uncertainty. The specific things most likely to be wrong on an iPhone are
+  listed in `docs/HUMAN_TODO.md` 3c with what I would change for each: a
+  dark bar each side of the sky from the notch, the bottom row of buttons
+  near the home bar, frame rate on an older phone, a callout on a long
+  press, Safari's edge swipe, and whether Safari starts the sound on the
+  presses the page offers it.
+- **What the second reader said about Safari is from search results and
+  memory.** It could not open WebKit's own pages from here either. I acted
+  on each claim where the change is harmless if the claim is wrong, and
+  checked in Chromium everything Chromium could show.
+- **Frame rate on a phone is unmeasured.** This machine draws in software
+  at about 20 frames a second whatever the size. On a touch device the sky
+  is drawn at two device pixels to one, not three, to make it cheaper; I do
+  not know that it is cheap enough.
+- **By what the page uses it needs iOS 16.4 or later.** Worked out from the
+  features, not tried.
+- **On a phone a notice that has stood down cannot be read again.** What it
+  said that lasts is on the identity plate. The idea for bringing it back is
+  in `docs/IDEAS.md`.
+- **On a phone, chat is not shown while the ticket or the range's bar is
+  up**, because they stand where it does.
+- **The Yard is not a phone screen.** It opens, slides and closes. Placing
+  a fitting by touch has not been designed or tried.
+- **Chat cannot be written on a phone.** The composer opens on Enter. Lines
+  from others are shown.
+- **Flight held upright is a notice, not a layout.** With the phone's
+  rotation lock on, the notice is all there is; it says so.
+- **Turning the helm off on a phone leaves nothing to fly with.** Settings
+  allows it, because a tablet with a keyboard may want it. The way back is
+  a reload, which comes up at the title, where Settings is. The scripted
+  session does exactly that.
+- **The first screens of the Bourse show two notes in a row** to a new
+  captain, the Bourse's and then the Register's. That is how it has always
+  been; on a phone each covers most of the glass until it is noted.
+- **A world on the home screen is not the world in the browser.** An iPhone
+  keeps them apart.
+- **A refusal that was cleared by nothing can come back.** A board, scoop or
+  mark that the server refuses is kept by the flight session until the hull
+  is lost, and shows again whenever no newer notice is up. That was so
+  before this work, on every glass, and is not changed by it; on a phone it
+  now stands down like any other notice.
