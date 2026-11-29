@@ -245,6 +245,7 @@ ${frames ? renderFrameSection(frames) : '## Client frame times\n\nNot captured: 
       `  ${frames.fps.toFixed(1)} fps  p50 ${frames.p50Ms.toFixed(1)}ms  p95 ${frames.p95Ms.toFixed(1)}ms  p99 ${frames.p99Ms.toFixed(1)}ms`,
     );
     console.log(`  renderer: ${frames.renderer}`);
+    console.log(`  processors: ${frames.processors}`);
     if (frames.softwareRendered) {
       console.log(
         '  NOTE: software rasterisation, no GPU. These numbers are a floor, not the budget.',
@@ -275,6 +276,7 @@ The real flight view, flying, with bot traffic in the system.
 | Particles alive, at most | ${f.particles} |
 | Frames measured | ${f.frames} |
 | Renderer | \`${f.renderer}\` |
+| Processors the page was given | ${f.processors} |
 
 The spec's reference scene is 30 ships, 300 projectiles and 3,000 particles.
 ${sceneVerdict(f)}

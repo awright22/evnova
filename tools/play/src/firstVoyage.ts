@@ -248,50 +248,143 @@ export async function firstVoyage(
  * not depend on this script's timing.
  */
 export async function takeHerIn(page: Playwright.Page, hands: Hands): Promise<string> {
-  /** What the travel panel says, which is where the helm reports itself. */
-  const panel = async (): Promise<string> =>
-    ((await page.locator('.hud__travel').first().textContent({ timeout: 500 }).catch(() => '')) ?? '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  const refusal = async (): Promise<string> =>
-    ((await page.locator('.hud__refusal').first().textContent({ timeout: 500 }).catch(() => '')) ?? '')
-      .replace(/\s+/g, ' ')
-      .trim();
+  const look = (): Promise<GlassReads> => page.evaluate<GlassReads>(WHAT_THE_GLASS_READS);
 
-  const seen: string[] = [];
+  /** What the glass read before each press. */
+  const before: string[] = [];
+  /** Every change in what it read from the first press on, with when. */
+  const since: string[] = [];
+  let lastRead = '';
   let presses = 0;
+  let firstPressAt = 0;
+  const note = (glass: GlassReads): void => {
+    if (presses === 0) return;
+    // The range to the berth is on the panel and changes at every look, so
+    // the figures are left out of what counts as a change.
+    const read = [glass.travel.replace(/[\d.,]+/g, '#'), glass.notice, glass.noticeShowing, glass.sky, glass.alongside].join('|');
+    if (read === lastRead) return;
+    since.push(`+${((Date.now() - firstPressAt) / 1000).toFixed(1)} s ${inWords(glass)}`);
+    lastRead = read;
+  };
+  const account = (): string =>
+    `Before each press the glass read: ${before.join(' | ')}. ` +
+    `From the first press on it read, each change once: ${since.join(' → ') || 'nothing was read'}`;
+
   const deadline = Date.now() + TAKEN_IN_WITHIN_MS;
   while (Date.now() < deadline) {
-    if ((await page.locator('.port').count()) > 0) {
+    const glass = await look();
+    note(glass);
+    if (glass.alongside) {
       // Said with the result, so that a run which needed to ask twice shows
-      // it, and shows what the glass read when it did.
+      // it, and shows what the glass read from the first press to the last.
       return presses === 1
         ? `${hands.berthControl} pressed once`
-        : `${hands.berthControl} pressed ${presses} times; before each the glass read: ${seen.join(' | ')}`;
+        : `${hands.berthControl} pressed ${presses} times. ${account()}`;
     }
 
-    // The berth's helm has her while the panel says so. A press in that
-    // state would not hurry it: L pressed again on the way in means "the
-    // next berth out", which may be the far side of the system.
-    const says = await panel();
-    const underHelm = /making for|coming alongside/i.test(says);
-    if (!underHelm) {
-      // Not taken, or let go: a berth that declines an approach hands the
-      // helm back, and a captain reads why and asks again. So does this.
-      const why = await refusal();
-      // Counted only when something was there to press: see `Hands.berth`.
-      if (await hands.berth(page)) {
-        seen.push(`"${says || 'nothing on the panel'}"${why === '' ? '' : `, refused: "${why}"`}`);
-        presses += 1;
+    // Pressed only on a look that shows the sky with nobody's helm on her but
+    // the captain's. The berth's helm has her while the panel says so, and a
+    // press then would not hurry it: L pressed again on the way in means "the
+    // next berth out", which may be the far side of the system. And once she
+    // is alongside the sky is gone, with its panel: that is not an empty
+    // panel to press L at.
+    //
+    // Counted only when something was there to press: see `Hands.berth`.
+    if (glass.sky && !UNDER_THE_BERTHS_HELM.test(glass.travel) && (await hands.berth(page))) {
+      if (presses === 0) firstPressAt = Date.now();
+      before.push(inWords(glass));
+      presses += 1;
+      // Until the game has answered the press: taken her, begun to, or
+      // refused. A berth that declines hands the helm back with its reason
+      // on the notice line, and a captain reads why and asks again; so does
+      // this, on its next look. It does not ask again while the first asking
+      // may still be on its way, which on a slow page is longer than it looks.
+      const answerBy = Date.now() + ANSWERED_WITHIN_MS;
+      while (Date.now() < answerBy) {
+        await page.waitForTimeout(100);
+        const now = await look();
+        note(now);
+        if (now.alongside || !now.sky || UNDER_THE_BERTHS_HELM.test(now.travel) || now.notice !== glass.notice) break;
       }
+      continue;
     }
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(250);
   }
 
   throw new Error(
     `the berth was not reached within ${TAKEN_IN_WITHIN_MS / 1000} s of asking. ` +
-      `${hands.berthControl} was pressed ${presses} time(s); before each press the glass read: ${seen.join(' | ')}`,
+      `${hands.berthControl} was pressed ${presses} time(s). ${account()}`,
   );
+}
+
+/** What the travel panel says while the berth's helm has her, or the berth itself does. */
+const UNDER_THE_BERTHS_HELM = /making for|coming alongside/i;
+
+/**
+ * How long a press is given to be answered before it is taken to have done
+ * nothing and the berth is asked again. An answer is the helm taking her, the
+ * approach beginning, or a refusal on the notice line; all three arrive in a
+ * fraction of a second on a machine that is keeping up.
+ */
+const ANSWERED_WITHIN_MS = 10_000;
+
+/**
+ * Everything the landing goes by, in one look: whether the sky is up or the
+ * berth is, the travel panel, the notice line and the speed.
+ *
+ * One look, so that all of it is of one moment, and asked of the page with no
+ * time limit. These used to be separate reads, and that miscounted presses in
+ * two ways. The berth's screen was looked for first and the panel after, so a
+ * hull that came alongside between the two had no panel, which read as an
+ * empty one, and L was pressed at a berth and counted: a landing that took
+ * one press was reported as taking two. And each read had half a second to
+ * answer, after which it came back as an empty string, which on a slow page
+ * says the same wrong thing.
+ *
+ * Source text and not a function: see `machineSeen`.
+ */
+const WHAT_THE_GLASS_READS = `(() => {
+  const words = (el) => (el.textContent ?? '').replace(/\\s+/g, ' ').trim();
+  // A panel's lines are its children, and their text runs together unless it is joined.
+  const said = (selector) => {
+    const el = document.querySelector(selector);
+    if (el === null) return '';
+    const lines = [...el.children].map(words).filter((line) => line !== '');
+    return lines.length > 0 ? lines.join(' / ') : words(el);
+  };
+  const notice = document.querySelector('.hud__refusal');
+  return {
+    alongside: document.querySelector('.port') !== null,
+    sky: document.querySelector('.hud') !== null,
+    travel: said('.hud__travel'),
+    notice: said('.hud__refusal'),
+    noticeShowing: notice !== null && getComputedStyle(notice).visibility !== 'hidden',
+    speed: said('.hud__speed-value'),
+  };
+})()`;
+
+interface GlassReads {
+  /** The berth's own screen is up: she is alongside. */
+  readonly alongside: boolean;
+  /** The sky's instruments are up. Neither this nor `alongside` while one gives way to the other. */
+  readonly sky: boolean;
+  /** The travel panel, where the helm reports itself; empty when it is not up. */
+  readonly travel: string;
+  /** The notice line, label included; empty when there is none. */
+  readonly notice: string;
+  /** False for a notice a small glass has stood down: still held, no longer shown. */
+  readonly noticeShowing: boolean;
+  readonly speed: string;
+}
+
+function inWords(glass: GlassReads): string {
+  if (glass.alongside) return 'the berth';
+  if (!glass.sky) return 'neither the sky nor the berth';
+  const notice =
+    glass.notice === ''
+      ? ''
+      : `, the notice line ${glass.noticeShowing ? 'reading' : 'holding, stood down,'} "${glass.notice}"`;
+  return `"${glass.travel || 'nothing on the panel'}" at ${glass.speed || '?'} u/s${notice}`;
 }
 
 /**

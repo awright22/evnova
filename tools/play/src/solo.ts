@@ -30,6 +30,7 @@
 import type * as Playwright from 'playwright';
 
 import { storageKeys } from '@marque/harness';
+import { describeMachine, machineSeen } from '@marque/harness/machine';
 import { TICK_RATE } from '@marque/shared';
 import { SOLO_HOST } from '@marque/solo/protocol';
 
@@ -444,7 +445,9 @@ async function whatIsUp(page: Playwright.Page): Promise<string> {
  *
  * Measured and reported, with one thing asserted: that it steps at all. How
  * close it holds to its rate depends on the machine this runs on, and a check
- * that failed on a slow one would be a finding about the machine.
+ * that failed on a slow one would be a finding about the machine. So the line
+ * ends with what the machine is, as the page sees it: the server in the
+ * worker shares its processors with the client's drawing.
  */
 async function reportStepRate(page: Playwright.Page): Promise<void> {
   interface Reading {
@@ -486,11 +489,13 @@ async function reportStepRate(page: Playwright.Page): Promise<void> {
   const steps = last.steps - first.steps;
   const seconds = (last.at - first.at) / 1000;
   const rate = seconds > 0 ? steps / seconds : 0;
+  const machine = await machineSeen(page);
   record(
     'the server in the worker is stepping the sky',
     steps > 0,
     `${rate.toFixed(1)} steps a second against ${TICK_RATE} asked, ` +
-      `${last.meanMs} ms a step on average, ${last.p99Ms} ms at the 99th percentile`,
+      `${last.meanMs} ms a step on average, ${last.p99Ms} ms at the 99th percentile, ` +
+      `on ${describeMachine(machine)}`,
   );
 }
 

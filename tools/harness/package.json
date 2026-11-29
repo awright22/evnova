@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./machine": "./src/machine.ts",
     "./seed": "./src/seed.ts"
   },
   "scripts": {

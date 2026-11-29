@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { signalGroup, spawnGroup } from '@marque/harness';
+import { machineSeen } from '@marque/harness/machine';
 
 /** Chromium, if this machine ships one; otherwise Playwright's own. */
 const CHROMIUM: string | undefined = [
@@ -41,6 +42,8 @@ export interface FrameCapture {
   readonly over33Ms: number;
   readonly renderer: string;
   readonly softwareRendered: boolean;
+  /** Logical processors the page was given. */
+  readonly processors: number;
   readonly ships: number;
   readonly viewport: { width: number; height: number };
   /** Rounds in the air and particles alive, at the end of the measurement. */
@@ -224,18 +227,13 @@ export async function captureFrames(
       // Let textures generate and the link settle before measuring.
       await sleep(3000);
 
-      // These probes are passed as source strings, not functions. The tool runs
-      // through esbuild, which rewrites function bindings to reference a `__name`
-      // helper that does not exist inside the page.
-      const renderer = String(
-        await page.evaluate(`(function () {
-          var c = document.createElement('canvas');
-          var gl = c.getContext('webgl2') || c.getContext('webgl');
-          if (!gl) return 'none';
-          var dbg = gl.getExtension('WEBGL_debug_renderer_info');
-          return String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-        })()`),
-      );
+      // What draws for this page and on how many processors: every figure
+      // below is a reading of that as much as of the game.
+      const machine = await machineSeen(page);
+
+      // The probes below are passed as source strings, not functions. The tool
+      // runs through esbuild, which rewrites function bindings to reference a
+      // `__name` helper that does not exist inside the page.
 
       // Fly for the whole measurement, and fire the whole time: the scene
       // the spec budgets has rounds and particles in it, and a capture of
@@ -307,8 +305,9 @@ export async function captureFrames(
         p99Ms: at(0.99),
         maxMs: sorted.at(-1) ?? 0,
         over33Ms: intervals.filter((v) => v > 33).length,
-        renderer,
-        softwareRendered: /swiftshader|llvmpipe|software/i.test(renderer),
+        renderer: machine.renderer,
+        softwareRendered: machine.software,
+        processors: machine.processors,
         ships: ships + 1,
         viewport: { width: options.width, height: options.height },
         rounds: result.rounds,
