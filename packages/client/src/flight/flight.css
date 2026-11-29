@@ -209,3 +209,66 @@
     animation-duration: var(--motion-instant);
   }
 }
+
+/*
+ * A phone held upright. There is no room for a sky between two thumbs on a
+ * glass that narrow, so the view says which way to hold it and the helm
+ * stands down (`touch.css`) until it is turned. Only ever drawn where the
+ * on-screen helm is, which is the only place this can happen.
+ */
+.flight__turn {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: none;
+  place-items: center;
+  padding: var(--space-2);
+  background: color-mix(in srgb, var(--void) 84%, transparent);
+}
+
+.flight__turn-panel {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 320px;
+  padding: var(--space-2);
+  border-left: 2px solid var(--amber-dim);
+}
+
+.flight__turn-panel p {
+  color: var(--text-secondary);
+}
+
+@media (orientation: portrait) and (max-width: 520px) {
+  .flight__turn {
+    display: grid;
+  }
+}
+
+/*
+ * The loss is read on whatever glass there is. On a small one that means
+ * over the instruments, which stand where its first lines would be and have
+ * nothing left to say about a hull that is gone; and it scrolls before it is
+ * cut off.
+ */
+:root[data-glass='small'] .flight__written-off {
+  z-index: 30;
+  padding: var(--space-1);
+}
+
+:root[data-glass='small'] .flight__written-off-panel {
+  max-height: 100%;
+  padding: var(--space-2);
+  overflow-y: auto;
+}
+
+/*
+ * With the helm on the glass the whole view is a thing held, not a page
+ * read. A thumb resting anywhere on it selects nothing and raises no menu,
+ * and a drag across the sky is not the start of a scroll or a zoom.
+ */
+:root[data-touch='on'] .flight {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}

@@ -23,7 +23,7 @@ import {
 } from '@marque/shared';
 
 import { createBackdrop, type Backdrop } from './backdrop.ts';
-import { Camera, PX_PER_UNIT } from './camera.ts';
+import { Camera, PX_PER_UNIT, glassFit } from './camera.ts';
 import {
   approachLevel,
   beamRipple,
@@ -341,6 +341,8 @@ export class Scene {
 
   private width = 1;
   private height = 1;
+  /** How large the world is drawn for a glass this size; see `glassFit`. */
+  private fit = 1;
 
   constructor(
     private readonly renderer: Renderer,
@@ -413,6 +415,7 @@ export class Scene {
   resize(width: number, height: number): void {
     this.width = width;
     this.height = height;
+    this.fit = glassFit(width, height);
   }
 
   /** The star sits at the system's origin and lights everything from there. */
@@ -658,21 +661,29 @@ export class Scene {
     // berth. A movement of the whole view, so not under reduced motion.
     const lean = this.reducedMotion ? 1 : 1 + 0.07 * ease(this.spool) + 0.3 * ease(this.approach);
     const zoom = this.camera.state.zoom * lean;
+    // What the world is drawn at: the camera's zoom, and the size of the
+    // glass. A small glass draws the world smaller so that it shows enough
+    // sky to fly by.
+    const scale = zoom * this.fit;
 
     // Cull world objects outside the view. Submitting the star's corona when
     // it is off screen costs more fill than everything else in the scene.
-    const halfW = this.width / 2 / (PX_PER_UNIT * zoom);
-    const halfH = this.height / 2 / (PX_PER_UNIT * zoom);
+    const halfW = this.width / 2 / (PX_PER_UNIT * scale);
+    const halfH = this.height / 2 / (PX_PER_UNIT * scale);
     for (const item of this.cullable) {
       item.node.renderable =
         Math.abs(item.x - x) - item.radius < halfW && Math.abs(item.y - y) - item.radius < halfH;
     }
 
-    this.worldLayer.scale.set(zoom);
+    this.worldLayer.scale.set(scale);
     this.worldLayer.position.set(
-      this.width / 2 - x * PX_PER_UNIT * zoom + shakeX,
-      this.height / 2 - y * PX_PER_UNIT * zoom + shakeY,
+      this.width / 2 - x * PX_PER_UNIT * scale + shakeX,
+      this.height / 2 - y * PX_PER_UNIT * scale + shakeY,
     );
+    // The backdrop keeps the camera's zoom alone. Stars are not things in
+    // the world: drawn smaller they would only be drawn dimmer, and the
+    // nearest layer moves at a quarter of the world's pace, which is still
+    // behind it at the least the world is ever drawn.
     this.backdrop.update(
       x * PX_PER_UNIT,
       y * PX_PER_UNIT,
@@ -1075,7 +1086,7 @@ export class Scene {
     g.clear();
     // The overlay is drawn in world space, which the camera scales; a grid
     // line has to stay a hairline however close the camera comes.
-    const hairline = GRID_LINE_PX / Math.max(0.25, this.camera.state.zoom);
+    const hairline = GRID_LINE_PX / Math.max(0.25, this.camera.state.zoom * this.fit);
 
     for (const frame of frames) {
       const node = this.ships.get(frame.id);

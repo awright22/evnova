@@ -148,3 +148,53 @@
     animation: none;
   }
 }
+
+/*
+ * With the helm on the glass the instruments are along the top and the
+ * bottom corner is the stick's. What is said hangs under the instruments
+ * instead, where a thumb reaching for the stick does not cover it.
+ */
+:root:is([data-touch='on'], [data-glass='small']) .chat {
+  top: var(--hud-top-clear);
+  bottom: auto;
+}
+
+/*
+ * A small glass has no room under the instruments either. With a mark up,
+ * that column reaches half way down the glass, and what was said ran on
+ * over the travel line and the stick, one line of words across another. So
+ * it goes along the top, in the strip between the plates and the scope, and
+ * is the last two things said and no more: a log cut to a height shows the
+ * tail of whatever came before them, a line with nobody's name on it.
+ *
+ * The ticket and the range's bar stand in that strip when they are up, and
+ * while they are, nothing said is shown. An open composer always is, and
+ * over them: a captain typing into something they cannot see has lost the
+ * helm to it without knowing why.
+ */
+:root[data-glass='small'] .chat {
+  top: var(--space-1);
+  right: 100px;
+  left: 292px;
+  width: auto;
+}
+
+:root[data-glass='small'] .chat__log {
+  max-height: 110px;
+}
+
+:root[data-glass='small'] .chat:not(.chat--open) .chat__line:not(:nth-last-child(-n + 2)) {
+  display: none;
+}
+
+:root[data-glass='small']:has(.pilotage--sky, .range) .chat:not(.chat--open) {
+  display: none;
+}
+
+:root[data-glass='small'] .chat--open {
+  z-index: 46;
+}
+
+:root[data-glass='small'] .chat--open .chat__log {
+  max-height: 120px;
+}

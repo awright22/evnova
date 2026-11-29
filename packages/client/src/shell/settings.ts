@@ -14,7 +14,7 @@
 
 import { DEFAULT_VOLUMES, type Volumes } from '../audio/mix.ts';
 import { invalidatePalette } from '../flight/palette.ts';
-import { existingMix } from '../audio/shared.ts';
+import { setMixVolumes } from '../audio/shared.ts';
 import { SETTINGS_KEY } from '../storage.ts';
 
 /** Everything a captain can be asked to press. */
@@ -79,6 +79,14 @@ export interface Settings {
   readonly palette: 'livery' | 'safe';
   /** `plain` scales effects down. It never scales gameplay down. */
   readonly quality: 'full' | 'plain';
+  /**
+   * Whether the helm is drawn on the glass, for thumbs.
+   *
+   * `auto` draws it where the device's main pointer is a finger, which is a
+   * phone or a tablet; the other two say so either way, for a laptop with a
+   * touch screen or a tablet with a keyboard.
+   */
+  readonly touch: 'auto' | 'on' | 'off';
   readonly bindings: Record<Action, Binding>;
 }
 
@@ -88,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   motion: 'system',
   palette: 'livery',
   quality: 'full',
+  touch: 'auto',
   bindings: DEFAULT_BINDINGS,
 };
 
@@ -120,9 +129,9 @@ export function saveSettings(settings: Settings): void {
  * Put the settings in force.
  *
  * Attributes and custom properties on the root, so every screen inherits
- * them without reading anything, and the mix if one has been built — it is
- * not built until the first sound, and building one here would mean an
- * audio context before the captain has touched anything.
+ * them without reading anything, and the volumes for the mix. The mix is
+ * not built here: that would mean an audio context before the captain has
+ * touched anything. It is told the volumes when it is.
  */
 export function applySettings(settings: Settings): void {
   const root = document.documentElement;
@@ -130,10 +139,11 @@ export function applySettings(settings: Settings): void {
   root.dataset.motion = settings.motion;
   root.dataset.palette = settings.palette;
   root.dataset.quality = settings.quality;
+  root.dataset.touch = touchWanted(settings.touch) ? 'on' : 'off';
   // The renderer reads the tokens, not this object, so it only needs telling
   // that what it read has changed.
   invalidatePalette();
-  existingMix()?.setVolumes(settings.volumes);
+  setMixVolumes(settings.volumes);
 }
 
 /** Whether motion should be held back, by the setting or by the browser. */
@@ -146,6 +156,39 @@ export function motionIsReduced(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the on-screen helm is in force.
+ *
+ * Read off the root like every other setting, so the stylesheets and the
+ * flight view agree: the instruments move out from under the thumbs by the
+ * same attribute that draws the stick.
+ */
+export function helmIsOnScreen(): boolean {
+  try {
+    return document.documentElement.dataset.touch === 'on';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether this device is one whose main pointer is a finger.
+ *
+ * The main pointer and not any pointer: a laptop with a touch screen has a
+ * finger available and is still flown from its keys.
+ */
+export function pointerIsCoarse(): boolean {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function touchWanted(setting: Settings['touch']): boolean {
+  return setting === 'on' || (setting === 'auto' && pointerIsCoarse());
 }
 
 function clampScale(scale: number): number {
@@ -169,6 +212,7 @@ function merge(stored: Partial<Settings>): Settings {
     motion: stored.motion === 'reduced' || stored.motion === 'full' ? stored.motion : 'system',
     palette: stored.palette === 'safe' ? 'safe' : 'livery',
     quality: stored.quality === 'plain' ? 'plain' : 'full',
+    touch: stored.touch === 'on' || stored.touch === 'off' ? stored.touch : 'auto',
     bindings,
   };
 }

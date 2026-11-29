@@ -21,6 +21,49 @@ body,
   height: 100%;
 }
 
+/*
+ * A screen that is taller than the glass scrolls, here.
+ *
+ * The page itself never does, so that nothing in the game can be dragged off
+ * the screen it is on; and for a long time nothing else did either, which
+ * cut a screen off at the foot of any window shorter than it. The sky and a
+ * berth are exactly the height of this and never move it. The Register,
+ * Settings and the credits are as tall as what is in them, and on a phone
+ * held sideways that is more than the glass.
+ *
+ * Down, and not across. An element that scrolls one way scrolls the other
+ * too unless it is told not to, and what hangs over the side of a screen (a
+ * backdrop, a plate sliding in) was cut off by the body before this scrolled
+ * and still is.
+ */
+#root {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+
+html {
+  /*
+   * A phone turned on its side makes text larger by itself unless told not
+   * to, and every measurement in the interface is taken at the size it was
+   * set in.
+   */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /*
+   * A finger scrolls what scrolls and does nothing else. Two quick presses
+   * of a button are two presses and not a zoom; and two fingers on a list
+   * are not a pinch, because a page pinched larger at a berth stays larger
+   * in the sky, where nothing can be pinched back and the helm's buttons
+   * are off the edge of the glass. The interface has its own scale, in
+   * Settings.
+   */
+  touch-action: pan-x pan-y;
+  /* The page is the game: nothing is behind it to pull down or bounce to. */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   background: var(--void);
   color: var(--text-secondary);
@@ -265,4 +308,31 @@ h3 {
      prefix costs a line and covers a browser I cannot test here. */
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent 100%);
+}
+
+/* --- With the helm on the glass ------------------------------------------ */
+
+/*
+ * A control pressed with a finger is a larger target than one pointed at.
+ * Not the 44 pixels a platform asks of a control that stands alone: these
+ * stand in tables and rows, and at that height a berth's terminal is three
+ * screens long on a phone. Eight more than the mouse's is what the rows can
+ * give, and the on-screen helm, which is pressed without looking, has the
+ * full size (`touch.css`).
+ */
+:root[data-touch='on'] .button {
+  min-height: 36px;
+}
+
+/*
+ * A phone's browser zooms the page in on any field whose text is under 16
+ * pixels when it takes the focus, and does not zoom back out. So on a device
+ * that is pointed at with a finger no field is.
+ */
+@media (pointer: coarse) {
+  input:not([type='range'], [type='checkbox'], [type='radio']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
 }

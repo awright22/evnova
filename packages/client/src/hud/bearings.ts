@@ -35,11 +35,29 @@ export interface BearingView {
   readonly scale: number;
   readonly width: number;
   readonly height: number;
+  /** The ring to hang them on, where it is not the usual one. */
+  readonly ring?: BearingRingShape | undefined;
+}
+
+/** A ring's two half-widths, as fractions of the glass. */
+export interface BearingRingShape {
+  readonly x: number;
+  readonly y: number;
 }
 
 /** The ring, as fractions of the glass: wide and low, clear of every corner panel. */
-const RING_X = 0.33;
-const RING_Y = 0.26;
+const RING: BearingRingShape = { x: 0.33, y: 0.26 };
+
+/**
+ * The ring on a small glass.
+ *
+ * The instruments along the top and the helm along the bottom leave a band
+ * about a third of the glass high, so the ring is drawn in to lie inside it:
+ * low enough that a chevron and its label clear the plates above and the
+ * travel line below, and narrow enough that a label hung outward from its
+ * east end stops short of the edge of the glass.
+ */
+export const SMALL_GLASS_RING: BearingRingShape = { x: 0.24, y: 0.14 };
 /** A thing this far inside the edge of the glass is in sight and needs no chevron. */
 const IN_SIGHT_MARGIN = 24;
 /** How much of a world's radius may be off the glass before it counts as out of sight. */
@@ -133,8 +151,9 @@ export function placeBearing(
   const angle = Math.atan2(sy - view.height / 2, sx - view.width / 2);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const rx = view.width * RING_X;
-  const ry = view.height * RING_Y;
+  const ring = view.ring ?? RING;
+  const rx = view.width * ring.x;
+  const ry = view.height * ring.y;
   const reach = 1 / Math.hypot(cos / rx, sin / ry);
   return {
     x: view.width / 2 + cos * reach,

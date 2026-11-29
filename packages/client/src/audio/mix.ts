@@ -75,11 +75,20 @@ export class AudioMix {
 
   /**
    * Resume the context. Browsers block audio until a gesture, so this is
-   * called from the first key press rather than at startup.
+   * called from a press rather than at startup.
+   *
+   * Whenever it is not running, and not only when it is suspended: a phone
+   * parks the audio in a state of its own when it is locked or another app
+   * is brought up, and does not always start it again by itself. A browser
+   * that refuses (it was not a gesture it accepts) is asked again by the
+   * next press, so a refusal is not an error here; `running` says how it went.
    */
   async unlock(): Promise<void> {
-    if (this.context.state === 'suspended') {
+    if (this.context.state === 'running') return;
+    try {
       await this.context.resume();
+    } catch {
+      // Not this time.
     }
   }
 

@@ -185,6 +185,77 @@ marks, Propellant and standing.
 **Icons.** One set, drawn in code as 16px and 24px SVG on a 2px stroke grid,
 square caps, no filled glyphs except status dots. Emoji are never icons.
 
+### The helm on the glass
+
+Where a device is worked with a finger the helm is drawn on the screen
+(`hud/touch.css`). It is the one part of the interface sized for thumbs, and
+it keeps the rest of these rules.
+
+- **Where.** The stick is the lower left of the glass, the buttons held in a
+  fight are the lower right, and what is asked for once (a berth, the chart,
+  the lane, a boarding) is a row along the bottom edge between them. Nothing
+  that is only read stands in a bottom corner while the helm is drawn.
+- **The stick.** Round, because it is a dial, as the scope is: a well, a 1px
+  rim, four ticks, a dashed ring where turning ends and burning begins, and a
+  40px knob. It rests at 60% opacity in the corner and comes up under the
+  thumb wherever the thumb lands in its part of the glass. What it says is
+  measured from where the thumb landed, so a thumb at rest says nothing; it
+  is drawn with all of it on the glass, which in a corner is not quite under
+  the thumb. It is the only round control in the game.
+- **Buttons.** Squared with `--chamfer-sm`, labelled with one word in the
+  condensed face, uppercase: Guns, Racks, Brake, Mark, Berth, Chart, Spool,
+  Board. Never an icon alone. At least 44px on the short side; Guns and Brake
+  are 72 by 60. Each keeps its seat when a neighbour is absent, so the guns
+  are where they were on the last hull.
+- **Only what can be used.** A hull with no racks has no Racks button. Spool
+  is drawn once a course is plotted, Board while something adrift is
+  alongside.
+- **Amber means now.** A button is filled `--amber` when pressing it at this
+  moment does the thing the captain is waiting to do: Berth inside the roads
+  and slow enough, Spool with a course plotted. The stick's rim and knob go
+  `--amber` while it is out where the engine is asked for. A held button is
+  outlined `--amber`. Nothing else on the helm is amber.
+- **Elsewhere.** With the helm on the glass every `.button` is at least 36px
+  tall, eight more than for a pointer. Not the 44 a control standing alone is
+  given: these stand in rows, and at that height a berth is three screens
+  long on a phone.
+
+### A small glass
+
+A screen under 520 CSS pixels on either side is a phone, and is laid out as
+one (`data-glass="small"` on the root).
+
+- **In flight** the instruments are two columns' worth along the top edge,
+  closed up: plates are solid `--panel`, cut at 6px, and carry no label that
+  repeats what its figure already says. The world is drawn smaller, 0.43 of
+  full size on a 343px glass, so there is sky to fly by. The travel line
+  keeps to the width between the stick and the guns.
+- **A notice** stands along the top, solid, and does not stay: it is up for
+  as long as it takes to read (70ms a character, never under four seconds or
+  over eighteen) and then fades in 160ms. A short one stands between the
+  plates and the scope. One of 140 characters or more is set across to the
+  edge of the glass. Whatever it stands over is not drawn while it is up:
+  the ticket, the range's bar, what is being said, and under a long one the
+  scope. What a notice said that lasts is already on the identity plate.
+- **The travel line is solid** on a small glass, as the plates are. A
+  bearing's label can lie under it.
+- **What is said in chat** goes in the strip along the top between the
+  plates and the scope: the last two things said, whole, and nothing of what
+  came before them. It is not shown while the ticket or the range's bar has
+  that strip.
+- **Alongside**, a screen that does not fit scrolls, and the control that
+  leaves it never scrolls away: it is pinned to the foot or stands in a
+  gutter of its own. Panels lose their outer margin and keep their rules,
+  and the ground behind a counter or the chart is solid `--void`: through a
+  veil, at a margin eight pixels wide, the berth behind showed as slivers of
+  words along the panel's edges.
+- **Type does not shrink.** The sizes in section 2 are the sizes on a phone.
+  What gives is space and repetition, not legibility. A field's text is at
+  least 16px on a device pointed at with a finger, because a phone's browser
+  zooms the page in on anything smaller and does not zoom back.
+- **Held upright**, a berth and its counters are one column. The flight view
+  is not laid out upright; it asks to be turned.
+
 ### Seals
 
 Every company and institution has a seal: procedurally drawn, geometric and
@@ -609,6 +680,9 @@ cell is unfinished work. Minimum two channels per row.
 | Taken out on the range | Banner across the top; nothing is real | Nothing: the range makes no ceremony | Banner fades up 160ms |
 | Taken apart on the range | The wreck, and the range's own line under the banner: who did it, and that she is handed back sound. No panel from the Hall: nothing was lost and nothing is being settled | The explosion, as anywhere | She is back at the centre in 2.5s, sound, with what is up against her stood off afresh |
 | A claim settled | Panel with what the Hall paid and what went with her | Paper, a single low tone | Panel rises 160ms; figures roll |
+| Push the on-screen stick | The stick comes up under the thumb at full strength; rim and knob go `--amber` past the burn line | Thruster hiss as she comes round, then the engine, exactly as from the keys | The knob follows the thumb; past the rim the whole stick follows it |
+| Hold an on-screen button | The button darkens to `--active` and is outlined `--amber` for as long as it is held | What it does: the guns, the racks, the engine braking. No interface tick | None of its own |
+| Press an on-screen button | The button darkens for the press; the travel line or the mark's plate says what happened | What it does: the lock tone, the spool, the clamps, the boarding. No interface tick | None of its own |
 | Hover any control | Surface lifts to `--hover`, 1px edge brightens | Very quiet hover tick | 80ms fade |
 | Press any control | Surface holds `--hover`; focus ring stays | A tick with a note under it, quieter than the stamp | 80ms hold |
 | Confirm a destructive action | Dialog stating the consequence plainly | Lower, heavier confirm | 160ms modal rise |
@@ -818,5 +892,68 @@ whenever an unintended look appears, then fix it.
 
 - *A plural's possessive with an s on it* — "Kessler & Daughters's". A name
   that ends in s takes the apostrophe alone. *(Deep pass. Fixed.)*
+
+- *A way out pinned inside a cut panel* — the Yard's Close was fixed to the
+  corner of the glass from inside a panel, and a panel's cut corners are a
+  clip: the button was laid out in the corner and drawn nowhere. What is
+  pinned to the glass is outside every panel. *(Touch pass, found by a tap
+  that landed on nothing. Fixed.)*
+
+- *A berth's buttons over a counter* — Chart, Settings and Launch, pinned in
+  a gutter on a small glass, stood on top of the Staple's own Buy and Sell.
+  A counter is drawn over the whole berth, its buttons included. *(Touch
+  pass. Fixed.)*
+
+- *A panel taller than the glass* — the chart grew to the height of the
+  reading beside it and took Plot and Spool off the foot of a phone. A panel
+  is the height it is given and what is in it scrolls. *(Touch pass. Fixed.)*
+
+- *A label read through a plate* — a bearing's name passing under an
+  instrument plate that lets a fifth of the sky through, and read as part of
+  it. On a small glass the plates are solid. *(Touch pass. Fixed.)*
+
+- *A label across the hull* — bearings hung toward the hull, to keep them out
+  of the corners, ran over the hull itself. They hang outward on a ring drawn
+  in. *(Touch pass. Fixed.)*
+
+- *A figure broken across two lines* — "4 011 / 700" in a purse plate that
+  had a fourth thing put in its row. A figure does not wrap; what does not
+  fit beside it goes on a line of its own. *(Touch pass. Fixed.)*
+
+- *The desktop's instruments on a phone* — every plate at full size on a
+  glass a third the height, overlapping, with the ticket over the scope and
+  the only control a key no phone has. *(Touch pass. Fixed.)*
+
+- *Three things stacked where there is room for two* — a seizure's notice
+  over the travel line over the helm's buttons, in a hundred and thirty
+  pixels: the notice pushed the line down onto the buttons. On a small glass
+  a notice goes to the top. *(Touch pass. Fixed.)*
+
+- *A hull that jumps size between two views* — the lane drew the hull at the
+  desktop's scale on a glass where the sky had just drawn it at under half
+  that. What is carried from one view to the next keeps its size.
+  *(Touch pass. Fixed.)*
+
+- *Words drawn across words* — on a small glass the chat hung under the
+  left plates, and with a mark's plate above it ran down over the travel
+  line: one sentence set across another, neither readable. What is said goes
+  along the top there. *(Touch pass. Fixed.)*
+
+- *Half an instrument under the edge of a notice* — a notice set across the
+  top of a small glass cut the scope in two and a line of its figures
+  through the middle. A short notice stands beside the scope; a long one
+  takes its place for as long as it is read. *(Touch pass. Fixed.)*
+
+- *A notice left standing* — on a glass with room a notice stays until
+  something clears it, which can be minutes, and covers nothing. Put where a
+  small glass has to put it, the same notice sat over the ticket and the
+  scope that long. It stands down once it has been read. *(Touch pass.
+  Fixed.)*
+
+- *The way out below the fold* — a berth's terminal ran 42 pixels past the
+  bottom of a 900-pixel window, and the 42 pixels were Chart, Settings and
+  Launch. Nothing scrolled. The control that leaves a screen is on the glass
+  at every size; what gives is the list, which scrolls in its own panel and
+  fades at its foot when there is more. *(Touch pass. Fixed.)*
 
 *(Reviewed and extended after each screen is first captured.)*

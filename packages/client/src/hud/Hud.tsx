@@ -7,9 +7,13 @@
  * than the instrument is worth; the radar draws itself every frame.
  */
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import type { TouchInput } from '../flight/touch.ts';
+import { glassIsSmall } from '../shell/glass.ts';
 import { formatRange } from './bearings.ts';
+import { NoticeWatch, noticeIsLong } from './notice.ts';
+import { TouchHelm } from './TouchHelm.tsx';
 import './hud.css';
 
 /** The marked hull's state, which the spec asks the interface to show. */
@@ -52,6 +56,8 @@ export interface HudReadout {
   target: TargetReadout | undefined;
   /** The most recent refused intent, shown briefly as a designed state. */
   refusal: string | undefined;
+  /** How many notices and refusals there have been: the same words twice are two. */
+  refusalCount: number;
   /** That line is something the world said, and is headed as that. */
   refusalIsNews: boolean;
   /** What the captain has aboard and on account. */
@@ -105,22 +111,64 @@ export interface HudReadout {
    * can be done any more, so the offers come down.
    */
   wreck: boolean;
+  /**
+   * Whether there is a berth in this sky to be taken in to. There is none on
+   * the range, and a control that offers one there offers nothing.
+   */
+  hasBerths: boolean;
+  /**
+   * What the hull carries to fire, by trigger. The on-screen helm draws a
+   * button for each trigger that has something on it and none for the rest.
+   */
+  armed: { guns: boolean; racks: boolean };
+}
+
+/**
+ * What the captain presses for each thing the travel line offers.
+ *
+ * The name of a key, or the word on a button of the on-screen helm, so the
+ * line names the control the captain actually has.
+ */
+export interface HudPrompts {
+  readonly land: string;
+  readonly board: string;
+  readonly jump: string;
+  /** How the captain takes the helm back from a berth's pilot. */
+  readonly takeBack: string;
 }
 
 export function Hud({
   readout,
   radarRef,
+  prompts,
+  touch,
 }: {
   readout: RefObject<HudReadout>;
   radarRef: RefObject<HTMLCanvasElement | null>;
+  prompts: HudPrompts;
+  /** The on-screen helm's input, when the helm is drawn on the glass. */
+  touch?: TouchInput | undefined;
 }): React.JSX.Element {
   const [shown, setShown] = useState<HudReadout>({ ...readout.current });
+  // On a small glass a notice stands down once there has been time to read
+  // it: see `notice.ts`. On any other it stays until something clears it.
+  const [noticeRead, setNoticeRead] = useState(false);
+  const notices = useRef(new NoticeWatch());
 
   // 10 Hz is faster than anyone reads a number and far cheaper than a frame.
   useEffect(() => {
-    const timer = setInterval(() => setShown({ ...readout.current }), 100);
+    const timer = setInterval(() => {
+      const next = { ...readout.current };
+      setShown(next);
+      // Watched on every glass, so that one made small part way through a
+      // notice knows how long that notice has been up.
+      const read = notices.current.isRead(next.refusal, next.refusalCount, performance.now());
+      setNoticeRead(read && glassIsSmall(window.innerWidth, window.innerHeight));
+    }, 100);
     return () => clearInterval(timer);
   }, [readout]);
+
+  const link = shown.linkOk ? `${Math.round(shown.rtt)}` : '--';
 
   return (
     <div className="hud" aria-hidden="false">
@@ -161,7 +209,7 @@ export function Hud({
       </header>
 
       <div className="hud__corner hud__corner--tr panel">
-        <Reading label="Link" value={shown.linkOk ? `${Math.round(shown.rtt)}` : '--'} unit="ms" />
+        <Reading label="Link" value={link} unit="ms" />
         <Reading label="Contacts" value={String(shown.contacts)} />
       </div>
 
@@ -169,8 +217,14 @@ export function Hud({
 
       {shown.refusal !== undefined && (
         <div
-          className={`hud__refusal panel${shown.refusalIsNews ? ' hud__refusal--news' : ''}`}
+          className={
+            'hud__refusal panel'
+            + (shown.refusalIsNews ? ' hud__refusal--news' : '')
+            + (noticeIsLong(shown.refusal) ? ' hud__refusal--long' : '')
+            + (noticeRead ? ' hud__refusal--read' : '')
+          }
           role="status"
+          aria-hidden={noticeRead}
         >
           <span className="micro">{shown.refusalIsNews ? 'Notice' : 'Refused'}</span>
           <span>{shown.refusal}</span>
@@ -215,14 +269,26 @@ export function Hud({
         </div>
       </div>
 
-      <TravelBanner readout={shown} />
+      <TravelBanner readout={shown} prompts={prompts} />
 
       <div className="hud__corner hud__corner--br">
         <div className="hud__radar panel">
           <canvas ref={radarRef} className="hud__radar-canvas" />
         </div>
         <span className="micro hud__radar-label">Scope</span>
+        {/*
+          The count of contacts and the link, said again under the scope. On
+          a small glass their own plate is not drawn, and these are.
+        */}
+        <span className="micro hud__radar-link">
+          Contacts <span className="data">{shown.contacts}</span>
+        </span>
+        <span className="micro hud__radar-link">
+          Link <span className="data">{link}</span> ms
+        </span>
       </div>
+
+      {touch && <TouchHelm input={touch} readout={shown} />}
     </div>
   );
 }
@@ -232,7 +298,13 @@ export function Hud({
  * for state it did not ask for. Only one of the three can be true at a time:
  * spooling outranks an approach, and an approach outranks an offer to land.
  */
-function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element | null {
+function TravelBanner({
+  readout,
+  prompts,
+}: {
+  readout: HudReadout;
+  prompts: HudPrompts;
+}): React.JSX.Element | null {
   // A wreck is offered nothing. The hull is still on the screen while it
   // comes apart and a berth may well be in reach of where it stopped, but
   // "L to come alongside" is an offer the server will refuse, and the claim
@@ -265,8 +337,8 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
         <span className="micro">Making for</span>
         <span className="hud__travel-name">{readout.makingFor.name}</span>
         <span className="micro">
-          <span className="data">{formatRange(readout.makingFor.distance)}</span> off &middot; any
-          helm key takes her back
+          <span className="data">{formatRange(readout.makingFor.distance)}</span> off &middot;{' '}
+          {prompts.takeBack} takes her back
         </span>
       </div>
     );
@@ -281,7 +353,7 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
           <span className="micro hud__travel-hint">Match speeds to put a party across</span>
         ) : (
           <span className="micro">
-            <kbd className="hud__key">B</kbd> to board her
+            <kbd className="hud__key">{prompts.board}</kbd> to board her
           </span>
         )}
       </div>
@@ -295,18 +367,18 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
         <span className="hud__travel-name">{readout.berth.name}</span>
         {readout.berth.tooFast ? (
           <span className="micro hud__travel-hint">
-            Too fast to come alongside &middot; <kbd className="hud__key">L</kbd> and she is
-            brought to
+            Too fast to come alongside &middot; <kbd className="hud__key">{prompts.land}</kbd> and
+            she is brought to
           </span>
         ) : readout.berth.settles > 0 ? (
           <span className="micro hud__travel-hint">
-            <kbd className="hud__key">L</kbd> settles{' '}
+            <kbd className="hud__key">{prompts.land}</kbd> settles{' '}
             <span className="data">{formatMarks(readout.berth.settles)}</span> with the Court and
             comes alongside
           </span>
         ) : (
           <span className="micro">
-            <kbd className="hud__key">L</kbd> to come alongside
+            <kbd className="hud__key">{prompts.land}</kbd> to come alongside
           </span>
         )}
       </div>
@@ -319,7 +391,7 @@ function TravelBanner({ readout }: { readout: HudReadout }): React.JSX.Element |
         <span className="micro">Course</span>
         <span className="hud__travel-name">{readout.course}</span>
         <span className="micro">
-          <kbd className="hud__key">J</kbd> to spool
+          <kbd className="hud__key">{prompts.jump}</kbd> to spool
         </span>
       </div>
     );

@@ -142,3 +142,136 @@
 .hint__dismiss {
   flex: none;
 }
+
+/* --- With the helm on the glass, and on a small one ----------------------- */
+
+/*
+ * The on-screen helm puts the scope where the ticket hangs, so the ticket
+ * moves to the top of the middle: under where the mark is read, and over
+ * nothing a thumb is on.
+ */
+:root[data-touch='on'] .pilotage {
+  top: 132px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/*
+ * A small glass, in flight. The card is a strip along the top edge, between
+ * the left plates and the scope, with the same four things on it in three
+ * lines: what is asked for and how many are done, the instruction, and the
+ * control.
+ */
+:root[data-glass='small'] .pilotage {
+  transform: none;
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .pilotage--sky {
+  top: var(--space-1);
+  right: 100px;
+  left: 292px;
+  display: grid;
+  /* No wider than its instruction reads well at, however long the glass. */
+  max-width: 380px;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: var(--space-1);
+  width: auto;
+  padding: var(--space-0-5) var(--space-1);
+}
+
+:root[data-glass='small'] .pilotage--sky .pilotage__head,
+:root[data-glass='small'] .pilotage--sky .pilotage__foot {
+  display: contents;
+}
+
+:root[data-glass='small'] .pilotage__head .label,
+:root[data-glass='small'] .pilotage__more {
+  display: none;
+}
+
+:root[data-glass='small'] .pilotage__heading,
+:root[data-glass='small'] .pilotage__count {
+  white-space: nowrap;
+}
+
+:root[data-glass='small'] .pilotage--sky .pilotage__heading {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+}
+
+:root[data-glass='small'] .pilotage--sky .pilotage__count {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:root[data-glass='small'] .pilotage--sky .pilotage__waive {
+  grid-column: 3;
+  grid-row: 1;
+  min-height: 24px;
+  padding: 0 var(--space-1);
+}
+
+:root[data-glass='small'] .pilotage--sky .pilotage__instruction,
+:root[data-glass='small'] .pilotage--sky .pilotage__keys {
+  grid-column: 1 / -1;
+}
+
+:root[data-glass='small'] .pilotage__keys {
+  margin: 0;
+}
+
+/*
+ * A small glass, alongside. The berth's terminal leaves a gutter down the
+ * right-hand side for this and for the berth's own three buttons (`port.css`):
+ * the card is the same card, narrower, at the top of it.
+ */
+:root[data-glass='small'] .pilotage--berth {
+  top: var(--space-1);
+  right: var(--space-1);
+  left: auto;
+  width: 180px;
+  padding: var(--space-1);
+}
+
+:root[data-glass='small'] .pilotage--berth .pilotage__head {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+:root[data-glass='small'] .pilotage--berth .pilotage__heading {
+  margin: 0 0 var(--space-0-5);
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+}
+
+/* The count sits beside the heading it counts toward, which is the next line down. */
+:root[data-glass='small'] .pilotage--berth .pilotage__head {
+  float: right;
+}
+
+/*
+ * Held upright there is no gutter: the terminal is the whole width, and the
+ * card lies along the foot of the glass over the berth's buttons.
+ */
+@media (orientation: portrait) {
+  :root[data-glass='small'] .pilotage--berth {
+    top: auto;
+    right: var(--space-1);
+    bottom: calc(var(--touch-edge) + 52px);
+    left: var(--space-1);
+    width: auto;
+  }
+}
+
+/* The same note, where a small glass has room for it: along the top. */
+:root[data-glass='small'] .hint {
+  top: var(--space-1);
+  padding: var(--space-1);
+  --chamfer-lg: 6px;
+}

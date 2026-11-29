@@ -9,6 +9,9 @@
  *
  * Keyboard alone throughout, like every screen: the binding cells are
  * buttons, and binding one is pressing it and then pressing the key.
+ *
+ * And the helm that is drawn on the glass for a captain with no keys at all:
+ * whether it is drawn, and what each part of it does.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Volumes } from '../audio/mix.ts';
 import { playNotice } from '../audio/notices.ts';
 import { PAD_CONTROLS, connectedPad } from '../flight/gamepad.ts';
+import { TOUCH_CONTROLS } from '../flight/touch.ts';
 import { soloWorld } from '../solo.ts';
 import { startNewWorld } from './newWorld.ts';
 import {
@@ -23,6 +27,7 @@ import {
   ACTION_NAMES,
   DEFAULT_SETTINGS,
   SCALE_RANGE,
+  helmIsOnScreen,
   type Action,
   type Settings as SettingsState,
 } from './settings.ts';
@@ -332,6 +337,53 @@ export function Settings({
           <span className="micro">
             Read alongside the keys rather than instead of them: either hand can fly, and a
             pad is never required for anything.
+          </span>
+        </footer>
+      </section>
+
+      <section className="panel shell__block" aria-label="On the glass">
+        <header className="panel-header">
+          <h2>On the glass</h2>
+          <span className="micro">
+            {/* Read off the root, which the setting has already been applied to. */}
+            {helmIsOnScreen() ? 'The helm is drawn on this device' : 'The helm is not drawn on this device'}
+          </span>
+        </header>
+        <div className="shell__rows">
+          <Choice
+            label="On-screen helm"
+            value={settings.touch}
+            options={[
+              ['auto', 'As the device asks'],
+              ['on', 'On'],
+              ['off', 'Off'],
+            ]}
+            onPick={(touch) => onChange({ ...settings, touch })}
+            note="A stick and buttons for thumbs, drawn where the screen is worked with a finger."
+          />
+        </div>
+        <table className="shell__keys">
+          <thead>
+            <tr>
+              <th scope="col">Action</th>
+              <th scope="col">Control</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ACTIONS.map((action) => (
+              <tr key={action}>
+                <th scope="row">{ACTION_NAMES[action]}</th>
+                <td>
+                  <span className="shell__pad">{TOUCH_CONTROLS[action]}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <footer className="shell__foot">
+          <span className="micro">
+            Beside the keys and the pad, and never instead of them: with the helm on the glass
+            a keyboard still flies her.
           </span>
         </footer>
       </section>

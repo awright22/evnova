@@ -104,3 +104,36 @@
   font-size: var(--size-body-sm);
   line-height: var(--leading-body-sm);
 }
+
+/*
+ * A small glass: the bar takes the strip along the top between the left
+ * plates and the scope, which is the ticket's on any other sky. There is no
+ * ticket out here.
+ */
+:root[data-glass='small'] .range {
+  top: var(--space-1);
+  right: 100px;
+  left: 292px;
+  justify-items: stretch;
+}
+
+:root[data-glass='small'] .range__bar {
+  gap: var(--space-1);
+  max-width: none;
+  /* None on the right: the way back is pinned there, flush, and whatever
+     slides under it must not show in a margin beside it. */
+  padding: var(--space-0-5) 0 var(--space-0-5) var(--space-1);
+  --chamfer-lg: 6px;
+}
+
+/*
+ * The draughts slide under the bar's own width, and the way back to the Yard
+ * stays at its right-hand end while they do: with eight draughts to put up
+ * it was otherwise a slide away from the glass.
+ */
+:root[data-glass='small'] .range__leave {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  flex: none;
+}

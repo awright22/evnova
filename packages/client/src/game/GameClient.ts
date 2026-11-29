@@ -257,6 +257,12 @@ export interface GameSnapshot {
   readonly epoch: number;
   readonly notice: string | undefined;
   /**
+   * How many notices there have been. The same words said twice are two
+   * notices, and a glass that takes one down once it has been read has to
+   * be able to tell the second from the first.
+   */
+  readonly noticeCount: number;
+  /**
    * Whether the notice is something the world said, and not something it
    * declined to do. A dividend, a posting and a patrol's scan all share the
    * line a refusal uses, and used to be set under its heading: "Refused. KSC
@@ -337,7 +343,16 @@ export class GameClient {
   private chart: Chart | undefined;
   private account: StoredAccount | undefined;
   private epoch = 0;
-  private notice: string | undefined;
+  private noticeText: string | undefined;
+  private noticeCount = 0;
+  /** What the notice line says. Every time it is given something to say is counted. */
+  private get notice(): string | undefined {
+    return this.noticeText;
+  }
+  private set notice(text: string | undefined) {
+    this.noticeText = text;
+    if (text !== undefined) this.noticeCount += 1;
+  }
   /** The text `notice` was set to when the world, and not a refusal, set it. */
   private news: string | undefined;
   /** Where the captain means to go next, cleared once they arrive. */
@@ -465,6 +480,7 @@ export class GameClient {
       account: this.account,
       epoch: this.epoch,
       notice: this.notice,
+      noticeCount: this.noticeCount,
       noticeIsNews: this.notice !== undefined && this.notice === this.news,
       course: this.course,
       staple: this.staple,

@@ -28,7 +28,10 @@ import type { AudioMix } from '../audio/mix.ts';
 import { sharedMix } from '../audio/shared.ts';
 import { playNotice } from '../audio/notices.ts';
 import { Hint } from '../shell/Hint.tsx';
+import { keyName } from '../shell/Settings.tsx';
+import { glassIsSmall } from '../shell/glass.ts';
 import {
+  helmIsOnScreen,
   motionIsReduced,
   type Action,
   type Binding,
@@ -37,12 +40,15 @@ import { CombatAudio } from '../audio/combat.ts';
 import { EngineSound } from '../audio/engine.ts';
 import { flightAudio, type FlightAudio } from '../audio/flight.ts';
 import { isRegion, startMusic, type Music } from '../audio/music.ts';
-import { Hud, type HudReadout } from '../hud/Hud.tsx';
-import { BearingRing, type Bearing } from '../hud/bearings.ts';
+import { Hud, type HudPrompts, type HudReadout } from '../hud/Hud.tsx';
+import { BearingRing, SMALL_GLASS_RING, type Bearing } from '../hud/bearings.ts';
 import { drawRadar, type RadarContact } from '../hud/radar.ts';
 import { Session } from '../net/session.ts';
+import { keepScreenOn } from './awake.ts';
+import { presses, type Edge } from './edges.ts';
 import { KeyboardInput } from './input.ts';
-import { GamepadInput, asked, mergeIntents } from './gamepad.ts';
+import { GamepadInput, mergeIntents } from './gamepad.ts';
+import { TOUCH_LABELS, TouchInput } from './touch.ts';
 import { palette } from './palette.ts';
 import { HullBook } from './hulls.ts';
 import { Effects } from './effects.ts';
@@ -71,6 +77,14 @@ export interface FlightViewProps {
     settleBy?: number;
   };
   readonly notice: string | undefined;
+  /** How many notices there have been, so the same words twice are two. */
+  readonly noticeCount?: number;
+  /**
+   * Asked for when the view has to be built again from nothing, because the
+   * browser took its graphics away and gave them back empty. Whoever mounts
+   * the view answers by mounting a new one.
+   */
+  readonly onRebuild?: () => void;
   /** Whether that notice is something the world said, and not a refusal. */
   readonly noticeIsNews?: boolean;
   /**
@@ -99,6 +113,14 @@ export interface FlightViewProps {
   onCancelJump: () => void;
   /** True while the chat composer has the keyboard. */
   readonly composing: boolean;
+  /**
+   * True while something is laid over the whole glass, such as the chart.
+   *
+   * The on-screen helm stands down under it: a thumb that was on the stick
+   * when the chart opened comes up over the chart, where nothing would hear
+   * it, and the hull would burn on underneath.
+   */
+  readonly covered?: boolean;
   /**
    * Callsigns of the captains sailing in convoy with this one.
    *
@@ -132,7 +154,9 @@ export function FlightView({
   room,
   purse,
   notice,
+  noticeCount,
   noticeIsNews,
+  onRebuild,
   onRange,
   course,
   courseName,
@@ -143,6 +167,7 @@ export function FlightView({
   onJump,
   onCancelJump,
   composing,
+  covered = false,
   convoy,
   bindings,
   onUnderWay,
@@ -179,6 +204,7 @@ export function FlightView({
     integrity: 1,
     target: undefined,
     refusal: undefined,
+    refusalCount: 0,
     refusalIsNews: false,
     makingFor: undefined,
     propellant: 0,
@@ -193,7 +219,44 @@ export function FlightView({
     spoolProgress: 0,
     landingProgress: 0,
     berth: undefined,
+    hasBerths: false,
+    armed: { guns: false, racks: false },
   });
+
+  /**
+   * The on-screen helm's input, where the helm is drawn on the glass.
+   *
+   * Settled when the view is mounted, like the renderer's own settings: the
+   * shell remounts the view when the setting changes, and nobody is flying
+   * while the settings are open.
+   */
+  const touch = useMemo(() => (helmIsOnScreen() ? new TouchInput() : undefined), []);
+  useEffect(() => {
+    if (covered) touch?.releaseAll();
+  }, [covered, touch]);
+
+  // A phone's screen is kept on while she is in the sky: see `awake.ts`.
+  useEffect(() => (touch ? keepScreenOn() : undefined), [touch]);
+
+  // What the travel line calls each control: the word on a button of the
+  // on-screen helm, or the key the captain has actually bound.
+  const prompts = useMemo<HudPrompts>(() => {
+    if (touch) {
+      return {
+        land: TOUCH_LABELS.land,
+        board: TOUCH_LABELS.board,
+        jump: TOUCH_LABELS.jump,
+        takeBack: 'the stick',
+      };
+    }
+    const bound = (binding: Binding): string => keyName(binding[0] !== '' ? binding[0] : binding[1]);
+    return {
+      land: bound(bindings.land),
+      board: bound(bindings.board),
+      jump: bound(bindings.jump),
+      takeBack: 'any helm key',
+    };
+  }, [touch, bindings]);
 
   const [failure, setFailure] = useState<string | undefined>(undefined);
 
@@ -245,7 +308,9 @@ export function FlightView({
   const liveRef = useRef({
     purse,
     notice,
+    noticeCount,
     noticeIsNews,
+    onRebuild,
     onRange,
     course,
     courseName,
@@ -258,7 +323,9 @@ export function FlightView({
   liveRef.current = {
     purse,
     notice,
+    noticeCount,
     noticeIsNews,
+    onRebuild,
     onRange,
     course,
     courseName,
@@ -290,6 +357,10 @@ export function FlightView({
     let combat: CombatAudio | undefined;
     let music: Music | undefined;
     let hull: FlightAudio | undefined;
+    /** Stops waiting for the gesture that starts the audio, once it has come or the view has gone. */
+    let stopWaitingForAudio = (): void => undefined;
+    let stopLettingGo = (): void => undefined;
+    let stopWatchingGraphics = (): void => undefined;
     /** Beams that were sounding last frame, so the ones that stopped are let go. */
     const heldBeams = new Set<string>();
     let frame = 0;
@@ -362,8 +433,13 @@ export function FlightView({
         // noise, so MSAA here buys almost nothing and costs a full-screen
         // resolve every frame.
         antialias: false,
-        // Match the display so 1px rules stay 1px.
-        resolution: window.devicePixelRatio || 1,
+        // Match the display so 1px rules stay 1px. A phone has three device
+        // pixels to the CSS pixel and a small processor to fill them with.
+        // Two is still twice a desktop's one, and four ninths of the pixels
+        // to shade.
+        resolution: touch
+          ? Math.min(window.devicePixelRatio || 1, MOST_PIXELS_ON_TOUCH)
+          : window.devicePixelRatio || 1,
         autoDensity: true,
         preference: 'webgl',
       });
@@ -373,6 +449,20 @@ export function FlightView({
       }
 
       host.appendChild(app.canvas);
+
+      // A browser can take a page's graphics away and give them back empty;
+      // a phone's does it to a page that has been in the background. The
+      // renderer picks the new context up by itself, and what is drawn every
+      // frame comes back with it. What was drawn once and kept does not:
+      // tried here, the sky came back as stars and a hull, with no world, no
+      // ring and no cloud behind them. So the view asks to be built again
+      // from nothing, which is the one path that draws all of it.
+      const canvas = app.canvas;
+      const graphicsBack = (): void => {
+        if (!disposed) liveRef.current.onRebuild?.();
+      };
+      canvas.addEventListener('webglcontextrestored', graphicsBack);
+      stopWatchingGraphics = () => canvas.removeEventListener('webglcontextrestored', graphicsBack);
 
       // The setting first, then what the browser asks for.
       const reducedMotion = motionIsReduced();
@@ -385,32 +475,67 @@ export function FlightView({
       keyboard = new KeyboardInput(window, bindingsRef.current);
       keyboardRef.current = keyboard;
 
-      // Browsers refuse to start audio without a gesture, so the mix is built
-      // on the first key press and torn down with the view.
+      // A page that is put away draws no more frames, so no frame would tell
+      // the room the controls had been let go, and the room goes on with the
+      // last input it had: a phone locked in the middle of a burn burned on,
+      // and so did a tab left for another with a key down. So when the page
+      // goes, every hand lets go and one input that asks for nothing is sent
+      // there and then.
+      const letGo = (): void => {
+        if (disposed) return;
+        keyboard?.releaseAll();
+        touch?.releaseAll();
+        session?.rest();
+      };
+      const onHidden = (): void => {
+        if (document.visibilityState === 'hidden') letGo();
+      };
+      document.addEventListener('visibilitychange', onHidden);
+      window.addEventListener('pagehide', letGo);
+      window.addEventListener('blur', letGo);
+      stopLettingGo = () => {
+        document.removeEventListener('visibilitychange', onHidden);
+        window.removeEventListener('pagehide', letGo);
+        window.removeEventListener('blur', letGo);
+      };
+
+      // Browsers refuse to start audio without a gesture, and do not agree
+      // about what one is. A key going down is one everywhere. A finger going
+      // down is not one in Safari, where it is the finger coming up that
+      // counts. So the mix is asked to start on each kind until it has, and
+      // only then is anything built on it.
       const startAudio = (): void => {
-        if (mix || disposed) return;
+        if (disposed || engine) return;
         // The one mix for the session, so the volume settings reach it and
         // the port screens' own sounds come out of the same buses.
-        mix = sharedMix();
-        void mix.unlock().then(() => {
-          if (disposed || !mix) return;
-          engine = new EngineSound(mix);
-          combat = new CombatAudio(mix);
-          hull = flightAudio();
-          // The hull is already alongside when a captain lands and launches
-          // again, so the clamps letting go belong to the view starting,
-          // not to a key. Nothing is heard if the view started in flight.
-          if (room.state.ships.get(session!.sessionId)?.landingProgress ?? 0) {
-            hull?.launch();
-          }
-          // The region's bed. Started here rather than at the title, because
-          // this is the first gesture: a browser will not sound a note before
-          // one, and a drone that fails to start is worse than a late one.
-          if (isRegion(system.region)) music = startMusic(mix, system.region);
-        });
+        mix ??= sharedMix();
+        const starting = mix;
+        void starting.unlock().then(
+          () => {
+            if (disposed || engine || !starting.running) return;
+            stopWaitingForAudio();
+            engine = new EngineSound(starting);
+            combat = new CombatAudio(starting);
+            hull = flightAudio();
+            // The hull is already alongside when a captain lands and launches
+            // again, so the clamps letting go belong to the view starting,
+            // not to a key. Nothing is heard if the view started in flight.
+            if (room.state.ships.get(session!.sessionId)?.landingProgress ?? 0) {
+              hull?.launch();
+            }
+            // The region's bed. Started here rather than at the title, because
+            // this is the first gesture: a browser will not sound a note before
+            // one, and a drone that fails to start is worse than a late one.
+            if (isRegion(system.region)) music = startMusic(starting, system.region);
+          },
+          // Refused for now. The next gesture asks again.
+          () => undefined,
+        );
       };
-      window.addEventListener('keydown', startAudio, { once: true });
-      window.addEventListener('pointerdown', startAudio, { once: true });
+      for (const gesture of AUDIO_GESTURES) window.addEventListener(gesture, startAudio);
+      stopWaitingForAudio = () => {
+        for (const gesture of AUDIO_GESTURES) window.removeEventListener(gesture, startAudio);
+      };
 
       const self0 = session.predicted;
       scene.camera.jumpTo(self0.x, self0.y);
@@ -461,6 +586,25 @@ export function FlightView({
         }
         muzzleSpeeds.set(blueprintId, best);
         return best;
+      };
+
+      // Which triggers the hull has anything on, for the on-screen helm. The
+      // server fires racks on the second trigger and every other mount that
+      // fires at all on the first; a beam or a rig is held on the first too.
+      const armament = new Map<string, { guns: boolean; racks: boolean }>();
+      const armedOf = (blueprintId: string): { guns: boolean; racks: boolean } => {
+        const cached = armament.get(blueprintId);
+        if (cached) return cached;
+        const armed = { guns: false, racks: false };
+        for (const placement of blueprints.get(blueprintId)?.placements ?? []) {
+          const type = modules.get(placement.moduleId)?.type;
+          if (type === 'rack') armed.racks = true;
+          else if (type === 'weapon' || type === 'turret' || type === 'beam' || type === 'mining') {
+            armed.guns = true;
+          }
+        }
+        armament.set(blueprintId, armed);
+        return armed;
       };
 
       // A fixed gun needs leading, so the interface shows where to aim.
@@ -589,11 +733,22 @@ export function FlightView({
         // 1. Advance the predictor and send exactly the inputs it asks for.
         // Both hands at once: whichever is asking for something wins.
         const padIntent = pad.sample();
-        const hands = mergeIntents(keyboard!.sample(), padIntent);
+        // The stick is a heading, so it is read against where the hull lies.
+        const touchIntent = touch?.sample(session.predicted, session.shipProfile);
+        const hands = mergeIntents(keyboard!.sample(), padIntent, touchIntent);
+        /** Presses of one kind from every hand since the last frame. */
+        const pressed = (edge: Edge): number =>
+          presses(edge, keyboard!.edges, pad.edges, touch?.edges);
         // The berth's helm, when the captain has asked to be taken in. Any
         // touch of the captain's own helm takes it back; the guns stay theirs
-        // throughout.
-        if (helm && (hands.turn !== 0 || hands.thrust !== 0 || hands.brake)) helm = undefined;
+        // throughout. A thumb on the stick is a touch of the helm even while
+        // it asks for nothing, which is what a stick held along the bow does.
+        if (
+          helm
+          && (hands.turn !== 0 || hands.thrust !== 0 || hands.brake || touch?.steering === true)
+        ) {
+          helm = undefined;
+        }
         let intent = hands;
         if (helm) {
           const making = system.ports.find((port) => port.id === helm?.portId);
@@ -686,9 +841,7 @@ export function FlightView({
         }
 
         // Travel is asked for in edges: the chart, and being taken alongside.
-        if (asked(keyboard!.takeChartRequest(), pad.takeChartRequest())) {
-          liveRef.current.onOpenChart();
-        }
+        if (pressed('chart') > 0) liveRef.current.onOpenChart();
 
         // The nearest berth within reach, which is what L lands at.
         //
@@ -709,8 +862,18 @@ export function FlightView({
           }
         }
         const ownSpeed = self ? Math.hypot(self.vx, self.vy) : 0;
-        if (asked(keyboard!.takeLandRequest(), pad.takeLandRequest()) && nearestBerth && self) {
-          const canLandNow = nearestBerth.distance <= LANDING_RANGE && ownSpeed <= LANDING_SPEED;
+        // What a berth will judge her approach by. The hull drawn here is the
+        // prediction, which runs ahead of the server by the length of the
+        // link; the berth judges by the server's own hull, which is this one
+        // as it was a moment ago. While she is slowing that hull is still
+        // the faster of the two, so an approach asked for on the prediction
+        // alone was refused as too fast, the helm let go, and the captain
+        // had to ask a second time for something they had been shown was
+        // ready. The faster of the two is the one that has to be slow enough.
+        const said = room.state.ships.get(selfId);
+        const berthSpeed = Math.max(ownSpeed, said ? Math.hypot(said.vx, said.vy) : 0);
+        if (pressed('land') > 0 && nearestBerth && self) {
+          const canLandNow = nearestBerth.distance <= LANDING_RANGE && berthSpeed <= LANDING_SPEED;
           if (canLandNow) {
             helm = undefined;
             liveRef.current.onLand(nearestBerth.id);
@@ -730,6 +893,9 @@ export function FlightView({
             // from anywhere outside the ring.
             helm = { portId: nearestBerth.id, asked: false };
           }
+          // A thumb still on the stick when Berth was pressed is not a hand
+          // taking the helm back the moment it is given: see `TouchInput.give`.
+          if (helm) touch?.give();
         }
         // In the roads and slow enough: ask the berth, once.
         if (helm && !helm.asked && self) {
@@ -737,7 +903,7 @@ export function FlightView({
           if (
             making
             && Math.hypot(making.x - self.x, making.y - self.y) - making.radius <= LANDING_RANGE * 0.9
-            && ownSpeed <= LANDING_SPEED * 0.95
+            && berthSpeed <= LANDING_SPEED * 0.95
           ) {
             helm.asked = true;
             helm.askedAt = now;
@@ -771,20 +937,20 @@ export function FlightView({
 
         // B puts a party aboard whatever is drifting alongside. The server
         // checks all of it again; this is only which hull was meant.
-        if (asked(keyboard!.takeBoardRequest(), pad.takeBoardRequest()) && nearestPrize) {
+        if (pressed('board') > 0 && nearestPrize) {
           session.board(nearestPrize.id);
         }
 
         // J means three things, in the order the captain would expect: stop
         // spooling, spool for the plotted course, or open the chart to plot one.
-        if (asked(keyboard!.takeJumpRequest(), pad.takeJumpRequest())) {
+        if (pressed('jump') > 0) {
           const own = room.state.ships.get(selfId);
           if (own && own.jumpTo !== '') liveRef.current.onCancelJump();
           else if (!liveRef.current.onJump()) liveRef.current.onOpenChart();
         }
 
         // Cycling the mark is an edge, and the server decides whether it took.
-        const cycles = keyboard!.takeCycleRequests() + pad.takeCycleRequests();
+        const cycles = pressed('cycleTarget');
         if (cycles > 0) {
           const options = session.targetableIds();
           if (options.length > 0) {
@@ -942,6 +1108,8 @@ export function FlightView({
             : (liveRef.current.notice ?? session.lastRefusal);
           readout.refusalIsNews =
             liveRef.current.notice !== undefined && liveRef.current.noticeIsNews === true;
+          // Either source saying something moves it, the same words included.
+          readout.refusalCount = (liveRef.current.noticeCount ?? 0) + session.refusalCount;
           readout.propellant = liveRef.current.purse.propellant;
           readout.propellantCapacity = liveRef.current.purse.propellantCapacity;
           readout.marks = liveRef.current.purse.marks;
@@ -959,6 +1127,8 @@ export function FlightView({
           // Still on the screen, coming apart. Everything the interface would
           // offer to do with it is refused from here on.
           readout.wreck = self.writtenOff;
+          readout.hasBerths = berths.length > 0;
+          readout.armed = armedOf(self.blueprint);
 
           // The hull's own synchronised state. The spool, the approach and the
           // shield all come from here rather than from the predicted mirror:
@@ -1020,7 +1190,7 @@ export function FlightView({
                   distance: nearestBerth.distance,
                   // The server refuses a fast approach, so the prompt says so
                   // rather than offering a landing that will be turned down.
-                  tooFast: Math.hypot(self.vx, self.vy) > LANDING_SPEED,
+                  tooFast: berthSpeed > LANDING_SPEED,
                   // Where a posted captain is turned away, L pays first.
                   settles: tuning.law.postedRefusedIn.includes(system.security)
                     ? liveRef.current.purse.composition
@@ -1109,7 +1279,11 @@ export function FlightView({
                 });
               }
             }
-            bearings.update(towards, scene.glass);
+            const glass = scene.glass;
+            bearings.update(
+              towards,
+              glassIsSmall(glass.width, glass.height) ? { ...glass, ring: SMALL_GLASS_RING } : glass,
+            );
           }
         }
 
@@ -1172,6 +1346,9 @@ export function FlightView({
       clearTimeout(openAnyway);
       cancelAnimationFrame(frame);
       keyboard?.destroy();
+      stopLettingGo();
+      stopWatchingGraphics();
+      stopWaitingForAudio();
       engine?.stop();
       // A held voice outlives the frame loop that was feeding it, so a view
       // that goes away while a beam is down would leave a hum behind.
@@ -1209,11 +1386,31 @@ export function FlightView({
       )}
       <Hint which="boarding" ready={prizeAlongside && writtenOff === undefined} />
       {failure === undefined ? (
-        <Hud readout={readoutRef} radarRef={radarRef} />
+        <Hud
+          readout={readoutRef}
+          radarRef={radarRef}
+          prompts={prompts}
+          touch={covered ? undefined : touch}
+        />
       ) : (
         <div className="flight__failure panel">
           <h2>The flight view did not start</h2>
           <p>{failure}</p>
+        </div>
+      )}
+      {touch && (
+        // Only ever seen on a phone held upright; the stylesheet decides.
+        <div className="flight__turn" role="status">
+          <div className="flight__turn-panel panel">
+            <h2>Turn it on its side</h2>
+            <p>
+              The helm needs the long edge of the screen. She keeps whatever way she has on
+              until you do.
+            </p>
+            <p className="micro">
+              If the picture does not turn with it, the device&rsquo;s rotation lock is on.
+            </p>
+          </div>
         </div>
       )}
       {/*
@@ -1236,6 +1433,16 @@ export function FlightView({
  * short enough that a view which is never going to draw one says so.
  */
 const ENTRY_HELD_MS = 6000;
+
+/**
+ * The kinds of event a browser may take for the gesture that lets audio
+ * start. Between them they cover a key, a mouse and a finger in every
+ * browser the game runs in.
+ */
+const AUDIO_GESTURES = ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click'] as const;
+
+/** The most device pixels to the CSS pixel the sky is drawn at under the on-screen helm. */
+const MOST_PIXELS_ON_TOUCH = 2;
 
 /** The share of a spool after which the lane lets go: the stretch and the whiteout. */
 const RELEASE_FROM = 0.9;

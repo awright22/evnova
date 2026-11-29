@@ -28,6 +28,8 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.motion).toBe('system');
     expect(DEFAULT_SETTINGS.palette).toBe('livery');
     expect(DEFAULT_SETTINGS.quality).toBe('full');
+    // The helm is drawn on the glass where the device asks for it, and nowhere else.
+    expect(DEFAULT_SETTINGS.touch).toBe('auto');
     for (const level of Object.values(DEFAULT_SETTINGS.volumes)) {
       expect(level).toBeGreaterThan(0);
       expect(level).toBeLessThanOrEqual(1);

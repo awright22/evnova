@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatRange, placeBearing, separate, type BearingView } from './bearings.ts';
+import {
+  SMALL_GLASS_RING,
+  formatRange,
+  placeBearing,
+  separate,
+  type BearingView,
+} from './bearings.ts';
 
 const view: BearingView = { x: 1000, y: -500, scale: 3, width: 1200, height: 800 };
 
@@ -49,6 +55,45 @@ describe('placeBearing', () => {
       expect(at.x).toBeLessThan(view.width);
       expect(at.y).toBeGreaterThan(0);
       expect(at.y).toBeLessThan(view.height);
+    }
+  });
+});
+
+describe('the ring on a small glass', () => {
+  // A phone held sideways, with the world drawn smaller on it.
+  const phone: BearingView = {
+    x: 0,
+    y: 0,
+    scale: 1.3,
+    width: 734,
+    height: 343,
+    ring: SMALL_GLASS_RING,
+  };
+
+  it('is drawn in from the usual one, on both axes', () => {
+    const usual = { ...phone, ring: undefined };
+    const east = placeBearing({ x: 9000, y: 0 }, phone)!;
+    const south = placeBearing({ x: 0, y: 9000 }, phone)!;
+    expect(east.x).toBeCloseTo(367 + 734 * SMALL_GLASS_RING.x, 5);
+    expect(south.y).toBeCloseTo(171.5 + 343 * SMALL_GLASS_RING.y, 5);
+    expect(east.x).toBeLessThan(placeBearing({ x: 9000, y: 0 }, usual)!.x);
+    expect(south.y).toBeLessThan(placeBearing({ x: 0, y: 9000 }, usual)!.y);
+  });
+
+  it('lies inside the band the instruments and the helm leave clear', () => {
+    // The plates along the top reach 104 pixels down; the helm's bottom row
+    // and the line over it begin about 115 up from the bottom edge.
+    for (let i = 0; i < 64; i++) {
+      const bearing = (i / 64) * Math.PI * 2;
+      const at = placeBearing(
+        { x: Math.cos(bearing) * 20_000, y: Math.sin(bearing) * 20_000 },
+        phone,
+      )!;
+      expect(at.y).toBeGreaterThan(104);
+      expect(at.y).toBeLessThan(343 - 110);
+      // And a label a hundred and fifty pixels long, hung outward, is on the glass.
+      expect(at.x).toBeGreaterThan(150);
+      expect(at.x).toBeLessThan(734 - 150);
     }
   });
 });

@@ -192,6 +192,13 @@ export const FEEDBACK_SOUNDS: Record<string, readonly SoundName[]> = {
   // A wreck out there sounds like a wreck. What is different is what follows.
   'Taken apart on the range': ['explosionSmall', 'explosionLarge'],
   'A claim settled': ['claim'],
+  // The helm on the glass has no voice of its own: a thumb is heard as the
+  // key it stands for is. The stick turns her and burns; the held buttons
+  // are the guns, the racks and the brake, which is the engine's own burn;
+  // the pressed ones mark, spool, berth and board.
+  'Push the on-screen stick': ['thruster', 'engine'],
+  'Hold an on-screen button': ['gun', 'turret', 'beam', 'missile', 'engine'],
+  'Press an on-screen button': ['lock', 'spool', 'land', 'boarded'],
   'Hover any control': ['hover'],
   'Press any control': ['select'],
   'Confirm a destructive action': ['confirm'],

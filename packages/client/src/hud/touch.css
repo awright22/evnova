@@ -1,0 +1,231 @@
+/*
+ * The helm, on the glass: a stick and the buttons round it.
+ *
+ * The one part of the interface sized for thumbs. Everything else in the game
+ * is dense by intent and is pointed at; these are pressed without looking,
+ * by a hand that is also holding the device, so each is at least 44 pixels
+ * on its short side, and the two that are held longest, the guns and the
+ * brake, are larger still.
+ *
+ * It keeps the rest of the house rules. Buttons are squared with a cut
+ * corner, labelled in the condensed face, and lit amber when pressing one
+ * does what the captain is waiting to do. The stick is round because it is
+ * a dial, as the scope is: a well, a rim and four ticks.
+ */
+
+:root {
+  /*
+   * How far the helm's bottom row stands off the bottom of the glass: clear
+   * of the bar a phone draws along that edge, where it has one. On the root
+   * because the travel line in `hud.css` has to stand clear of that row.
+   */
+  --touch-edge: max(var(--space-1-5), env(safe-area-inset-bottom, 0px));
+}
+
+.touch {
+  position: absolute;
+  inset: 0;
+  /* The sky under it is not a control. Only what is drawn here takes a touch. */
+  pointer-events: none;
+  /* A thumb held on a control is not selecting it, and wants no menu about it. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* --- The stick ---------------------------------------------------------- */
+
+/*
+ * The part of the glass that is the stick: the lower left, under the
+ * instruments. The thumb can land anywhere in it.
+ */
+.touch__zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(42%, 340px);
+  height: min(64%, 300px);
+  pointer-events: auto;
+  /* Or the browser takes the drag for a scroll and cancels the touch. */
+  touch-action: none;
+}
+
+.touch__stick {
+  position: absolute;
+  /* Where it rests while no thumb is on it. A touch moves it; see `Stick`. */
+  left: var(--space-3);
+  bottom: calc(var(--touch-edge) + var(--space-1-5));
+  width: calc(var(--touch-travel) * 2);
+  height: calc(var(--touch-travel) * 2);
+  border: var(--border-width) solid var(--rule-strong);
+  border-radius: 50%;
+  background:
+    /* Four ticks, as on the scope. */
+    linear-gradient(var(--rule-strong), var(--rule-strong)) 50% 0 / 1px 6px no-repeat,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) 50% 100% / 1px 6px no-repeat,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) 0 50% / 6px 1px no-repeat,
+    linear-gradient(var(--rule-strong), var(--rule-strong)) 100% 50% / 6px 1px no-repeat,
+    color-mix(in srgb, var(--void) 58%, transparent);
+  opacity: 0.6;
+  transition:
+    opacity var(--motion-quick) var(--ease-standard),
+    border-color var(--motion-quick) var(--ease-standard);
+}
+
+.touch__stick:not([data-zone='rest']) {
+  opacity: 1;
+}
+
+/* Where turning ends and burning begins. */
+.touch__stick-burn {
+  position: absolute;
+  inset: calc((1 - var(--touch-burn-from)) * 50%);
+  border: var(--border-width) dashed var(--rule-strong);
+  border-radius: 50%;
+  transition: border-color var(--motion-quick) var(--ease-standard);
+}
+
+.touch__stick-knob {
+  position: absolute;
+  left: calc(50% - 20px);
+  top: calc(50% - 20px);
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--text-secondary);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--raised) 86%, transparent);
+  transition: border-color var(--motion-quick) var(--ease-standard);
+}
+
+.touch__stick[data-zone='turn'] {
+  border-color: var(--text-secondary);
+}
+
+/* Out at the rim, where the engine is asked for: the game's one signal colour. */
+.touch__stick[data-zone='burn'],
+.touch__stick[data-zone='burn'] .touch__stick-burn,
+.touch__stick[data-zone='burn'] .touch__stick-knob {
+  border-color: var(--amber);
+}
+
+/* --- Buttons ------------------------------------------------------------ */
+
+.touch__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 var(--space-1-5);
+  background: color-mix(in srgb, var(--raised) 86%, transparent);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--rule-strong);
+  font-family: var(--font-condensed);
+  font-size: var(--size-label);
+  line-height: var(--leading-label);
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: polygon(
+    var(--chamfer-sm) 0,
+    100% 0,
+    100% calc(100% - var(--chamfer-sm)),
+    calc(100% - var(--chamfer-sm)) 100%,
+    0 100%,
+    0 var(--chamfer-sm)
+  );
+  pointer-events: auto;
+  /* A press, and never the start of a zoom. */
+  touch-action: manipulation;
+  transition:
+    background var(--motion-instant) var(--ease-standard),
+    border-color var(--motion-instant) var(--ease-standard),
+    color var(--motion-instant) var(--ease-standard);
+}
+
+.touch__button--hold {
+  /* Held, so nothing a browser does with a finger that stays down. */
+  touch-action: none;
+}
+
+.touch__button:active:not(:disabled),
+.touch__button[data-held] {
+  background: var(--active);
+  border-color: var(--amber);
+}
+
+.touch__button:disabled {
+  color: var(--text-disabled);
+  border-color: var(--rule);
+}
+
+/* Lit: pressing it now does the thing the captain is waiting to do. */
+.touch__button[data-ready] {
+  background: var(--amber);
+  color: var(--text-on-amber);
+  border-color: var(--amber-bright);
+}
+
+.touch__button[data-ready]:active,
+.touch__button[data-ready][data-held] {
+  background: var(--amber-dim);
+}
+
+/*
+ * What is asked for once: a berth, the chart, the lane, a boarding. Along the
+ * bottom edge between the thumbs, under the banner that says what is in reach.
+ */
+.touch__travel {
+  position: absolute;
+  left: 50%;
+  bottom: var(--touch-edge);
+  display: flex;
+  gap: var(--space-1);
+  transform: translateX(-50%);
+}
+
+/*
+ * What is used in a fight, under the right thumb. Each has a seat of its own
+ * and keeps it when its neighbour is absent: a hull without racks leaves a
+ * gap, and the guns are where they were on the last hull.
+ */
+.touch__arms {
+  position: absolute;
+  right: var(--space-1-5);
+  bottom: var(--touch-edge);
+  display: grid;
+  grid-template-columns: 72px 72px;
+  grid-template-rows: 48px 60px;
+  grid-template-areas:
+    'mark racks'
+    'brake guns';
+  gap: var(--space-1);
+}
+
+.touch__button--mark {
+  grid-area: mark;
+}
+
+.touch__button--racks {
+  grid-area: racks;
+}
+
+.touch__button--brake {
+  grid-area: brake;
+}
+
+.touch__button--guns {
+  grid-area: guns;
+}
+
+/*
+ * Held upright, a phone has no room for a sky between two thumbs. The view
+ * says so (`flight.css`) and the helm stands down until it is turned.
+ */
+@media (orientation: portrait) and (max-width: 520px) {
+  .touch {
+    display: none;
+  }
+}

@@ -18,10 +18,15 @@ import { content, boundsOf, placeAll, Rng } from '@marque/shared';
 import { HullPreview } from '../hull/HullPreview.tsx';
 import { nebulaFor, rgb } from '../palette.ts';
 import { motionIsReduced } from '../../shell/settings.ts';
+import { glassFit } from '../camera.ts';
 import type { TakenHull } from './taken.ts';
 import './lane.css';
 
-/** Screen pixels to a hull cell: the flight view's own scale, so the hull does not jump. */
+/**
+ * Screen pixels to a hull cell: the flight view's own scale, so the hull does
+ * not jump. On a small glass the flight view draws the world smaller, and
+ * the hull here is brought down by the same share (`glassFit`).
+ */
 const CELL_PX = 18;
 /** The margin the hull's picture carries round the grid, in cells. */
 const PICTURE_MARGIN = 1.1;
@@ -223,7 +228,9 @@ export function Lane({
         <div
           className="lane__hull"
           // The hull's picture has its bow to the east, which is a heading of zero.
-          style={{ transform: `translate(-50%, -50%) rotate(${heading}rad)` }}
+          style={{
+            transform: `translate(-50%, -50%) rotate(${heading}rad) scale(${glassFit(window.innerWidth, window.innerHeight)})`,
+          }}
         >
           <HullPreview
             blueprint={hull.blueprint}

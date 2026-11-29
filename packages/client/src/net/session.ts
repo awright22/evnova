@@ -251,6 +251,28 @@ export class Session {
   }
 
   /**
+   * Send one input that asks for nothing, now, without waiting for a frame.
+   *
+   * For the moment the page is hidden. A hidden page draws no frames, so
+   * nothing would say that the controls have been let go, and a room goes on
+   * with the last input it was sent for as long as the captain is joined: a
+   * phone locked in the middle of a burn burned on, and fired on.
+   */
+  rest(): void {
+    this.input.data.turn = 0;
+    this.input.data.thrust = 0;
+    this.input.data.brake = false;
+    this.input.data.firePrimary = false;
+    this.input.data.fireSecondary = false;
+    try {
+      this.input.send();
+    } catch {
+      // The link has gone already, and with it the hull the room was flying.
+    }
+    this.throttle = 0;
+  }
+
+  /**
    * Re-derive how this hull flies, if anything on it has changed.
    *
    * Once a frame, against a signature of the module damage, because the
@@ -402,8 +424,18 @@ export class Session {
     });
   }
 
+  private refusal: string | undefined;
+  /** How many refusals there have been: the same one twice is two. See `NoticeWatch`. */
+  refusalCount = 0;
+
   /** The most recent refusal, for the interface to show as a designed state. */
-  lastRefusal: string | undefined;
+  get lastRefusal(): string | undefined {
+    return this.refusal;
+  }
+  set lastRefusal(text: string | undefined) {
+    this.refusal = text;
+    if (text !== undefined) this.refusalCount += 1;
+  }
 
   /** Subscribe to a server broadcast. Returns an unsubscribe. */
   on(type: string, handler: (payload: unknown) => void): () => void {

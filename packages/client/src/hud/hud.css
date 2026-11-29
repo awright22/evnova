@@ -10,13 +10,16 @@
 /** Cockpit overlay. Anchored to the edges; the middle of the view stays clear. */
 
 .hud {
+  /* How far the instruments stand off the edge of the glass. */
+  --hud-pad: var(--space-2);
+
   position: absolute;
   inset: 0;
   pointer-events: none;
   display: grid;
   grid-template-columns: auto 1fr auto;
   grid-template-rows: auto 1fr auto;
-  padding: var(--space-2);
+  padding: var(--hud-pad);
   gap: var(--space-2);
 }
 
@@ -517,4 +520,374 @@
 /* The scope's own colour for a captain sailing with this one. */
 .bearing[data-tone='convoy'] {
   color: var(--amber-dim);
+}
+
+/* --- Thumbs, and a small glass ------------------------------------------ */
+
+/*
+ * Two things move the instruments out of the bottom corners: the on-screen
+ * helm, which needs those corners for thumbs, and a glass too small for the
+ * desktop's layout at all, which is a phone. The answer is the same for
+ * both. What is read goes along the top edge, in the same two columns, and
+ * the bottom of the glass is left for hands.
+ *
+ *   identity, system, purse   (the mark)  link, contacts
+ *   speed, heading, gauges    .           scope
+ *   .                         notice      .
+ *   .                         travel      .
+ *
+ * The notice and the travel line are centred on the glass and not on what is
+ * left between the columns, because the helm's row of buttons under them is.
+ */
+:root:is([data-touch='on'], [data-glass='small']) {
+  /* How far down the two left plates reach, for what is hung under them. */
+  --hud-top-clear: 344px;
+}
+
+:root:is([data-touch='on'], [data-glass='small']) .hud {
+  grid-template-rows: auto auto 1fr auto;
+}
+
+:root:is([data-touch='on'], [data-glass='small']) .hud__corner--bl {
+  grid-row: 2;
+  align-self: start;
+}
+
+:root:is([data-touch='on'], [data-glass='small']) .hud__corner--br {
+  grid-row: 2;
+  align-self: start;
+}
+
+:root:is([data-touch='on'], [data-glass='small']) .hud__refusal {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+:root:is([data-touch='on'], [data-glass='small']) .hud__travel {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  margin-bottom: 0;
+}
+
+/*
+ * Above the row of buttons the on-screen helm keeps along the bottom edge:
+ * that row's own stand-off and height, a gap, less what the instruments
+ * already stand off by.
+ */
+:root[data-touch='on'] .hud__travel {
+  margin-bottom: calc(var(--touch-edge) + 44px + var(--space-1) - var(--hud-pad));
+  /*
+   * And between the stick and the guns, not under them: the widest thing on
+   * either side is the cluster of four buttons, 152 pixels and its margin.
+   * A line too long for what is left breaks in two.
+   */
+  max-width: calc(100vw - 2 * 172px);
+  text-align: center;
+}
+
+/* Said by the link plate everywhere but on a small glass. */
+.hud__radar-link {
+  display: none;
+}
+
+/*
+ * A small glass: the same instruments, closed up.
+ *
+ * Nothing is dropped that a captain flies by. What goes is what says a thing
+ * twice: the words "System" and "Purse" over figures that cannot be anything
+ * else, the draught's name under the callsign, and the heading and the burn,
+ * which on this glass are the bow of the hull in the middle of it and the
+ * stick under the captain's own thumb.
+ */
+:root[data-glass='small'] .hud {
+  --hud-pad: var(--space-1);
+
+  gap: var(--space-0-5);
+  /* A ten-pixel cut takes the corner off a plate twenty-odd pixels high. */
+  --chamfer-lg: 6px;
+}
+
+:root[data-glass='small'] .hud__corner {
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1);
+}
+
+/*
+ * Solid, where the larger glass lets a fifth of the sky through. These plates
+ * are a tenth the size and their figures two thirds, and a bearing's label
+ * passing under one was read as part of it.
+ */
+:root[data-glass='small'] .hud__corner--tl,
+:root[data-glass='small'] .hud__corner--bl,
+:root[data-glass='small'] .hud__target {
+  background: var(--panel);
+}
+
+:root[data-glass='small'] .hud__corner--tl,
+:root[data-glass='small'] .hud__corner--bl,
+:root[data-glass='small'] .hud__target {
+  /* One column, one width: what hangs beside it can count on where it ends. */
+  width: 276px;
+}
+
+:root[data-glass='small'] .hud__corner--tl {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 0;
+}
+
+:root[data-glass='small'] .hud__corner--tr,
+:root[data-glass='small'] .hud__identity .label,
+:root[data-glass='small'] .hud__system .label,
+:root[data-glass='small'] .hud__purse .label,
+:root[data-glass='small'] .hud__row,
+:root[data-glass='small'] .hud__radar-label {
+  display: none;
+}
+
+:root[data-glass='small'] .hud__callsign {
+  max-width: 108px;
+  overflow: hidden;
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-glass='small'] .hud__system-name {
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body);
+}
+
+:root[data-glass='small'] .hud__purse-value,
+:root[data-glass='small'] .hud__posted-value {
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+}
+
+:root[data-glass='small'] .hud__purse-value,
+:root[data-glass='small'] .hud__posted-value {
+  white-space: nowrap;
+}
+
+/*
+ * What is owed, on a line of its own under the purse. Beside it there is
+ * room for the callsign, the system and one figure, and a fourth thing in
+ * that row broke every figure in it across two lines.
+ */
+:root[data-glass='small'] .hud__posted {
+  display: flex;
+  flex-basis: 100%;
+  align-items: baseline;
+  gap: var(--space-0-5);
+  padding: 0;
+  border-top: var(--border-width) solid var(--rule);
+  border-left: none;
+}
+
+/* Speed on the left of the plate, the three gauges beside it. */
+:root[data-glass='small'] .hud__corner--bl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-1-5);
+}
+
+:root[data-glass='small'] .hud__speed {
+  gap: var(--space-0-5);
+}
+
+:root[data-glass='small'] .hud__speed .label {
+  display: none;
+}
+
+:root[data-glass='small'] .hud__speed-value {
+  min-width: 3ch;
+  font-size: var(--size-data-lg);
+  line-height: var(--leading-h3);
+  text-align: right;
+}
+
+:root[data-glass='small'] .hud__bars {
+  gap: 2px;
+  padding: 0 0 0 var(--space-1-5);
+  border-top: none;
+  border-left: var(--border-width) solid var(--rule);
+}
+
+:root[data-glass='small'] .hud__gauge {
+  /* As wide as "Propellant" and "100%" at this size, and the rest is the gauge. */
+  grid-template-columns: 70px 1fr 30px;
+  gap: var(--space-0-5);
+}
+
+:root[data-glass='small'] .hud__gauge .label {
+  font-size: var(--size-micro);
+  line-height: var(--leading-micro);
+  letter-spacing: var(--track-label);
+}
+
+:root[data-glass='small'] .hud__gauge-track {
+  height: 6px;
+}
+
+:root[data-glass='small'] .hud__gauge-readout {
+  min-width: 0;
+  font-size: var(--size-micro);
+  line-height: var(--leading-micro);
+}
+
+/*
+ * The scope, top right, with the count of contacts and the link under it.
+ * Through the third row as well: it stands taller than the two plates on the
+ * left, and would otherwise push the row under them down to its own foot.
+ */
+:root[data-glass='small'] .hud__corner--br {
+  grid-row: 1 / span 3;
+  justify-items: end;
+  gap: 0;
+}
+
+:root[data-glass='small'] .hud__radar {
+  width: 84px;
+  height: 84px;
+  padding: 2px;
+}
+
+:root[data-glass='small'] .hud__radar {
+  margin-bottom: 2px;
+}
+
+:root[data-glass='small'] .hud__radar-link {
+  display: block;
+  white-space: nowrap;
+}
+
+/*
+ * The mark, third in the left column: her own hull's state, and under it the
+ * state of the hull she is laid on. Top centre is where the ticket and the
+ * range's bar are on this glass. A thumb reaching for the stick passes under
+ * this plate and not over it: nothing in the instruments takes a touch.
+ */
+:root[data-glass='small'] .hud__target {
+  grid-column: 1;
+  grid-row: 3;
+  justify-self: start;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-1-5);
+  row-gap: 2px;
+  min-width: 0;
+  padding: var(--space-0-5) var(--space-1);
+}
+
+:root[data-glass='small'] .hud__target-head {
+  min-width: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+:root[data-glass='small'] .hud__target-name {
+  overflow: hidden;
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-glass='small'] .hud__target-head .micro {
+  white-space: nowrap;
+}
+
+:root[data-glass='small'] .hud__target-row {
+  display: flex;
+  gap: var(--space-0-5);
+}
+
+:root[data-glass='small'] .hud__target-row .label {
+  display: none;
+}
+
+:root[data-glass='small'] .hud__target .hud__gauge {
+  grid-column: 1 / -1;
+  grid-template-columns: 70px 1fr;
+}
+
+/*
+ * A notice, along the top, where on a larger glass it stands over the travel
+ * line. There is no room down there: a seizure's notice is six lines, the
+ * travel line under it is three, and the helm's buttons are under that.
+ *
+ * Up here it has the strip the ticket, the range's bar and the chat stand
+ * in, and the scope's place as well if it is a long one. So it does not
+ * stay: a larger glass keeps a notice until something clears it, which can
+ * be minutes, and this one takes it down once there has been time to read
+ * it (`notice.ts`). And what it stands over is not drawn while it is up.
+ * Half a scope under the edge of a notice is neither, and so is the last
+ * line of a ticket, or the tail of something said, showing under one.
+ *
+ * A short notice stands between the plates and the scope. A long one would
+ * run down over the hull there, so it is set across to the edge of the
+ * glass, where the scope is.
+ */
+:root[data-glass='small'] .hud__refusal {
+  position: relative;
+  z-index: 45;
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: start;
+  justify-self: stretch;
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-1);
+  background: var(--panel);
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body-sm);
+  transition:
+    opacity var(--motion-base) var(--ease-standard),
+    visibility 0s linear 0s;
+}
+
+:root[data-glass='small'] .hud__refusal--long {
+  grid-column: 2 / -1;
+}
+
+/* Read: it fades, and then it is not there to be pressed through or read out. */
+:root[data-glass='small'] .hud__refusal--read {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-base) var(--ease-standard),
+    visibility 0s linear var(--motion-base);
+}
+
+:root[data-glass='small'] .hud:has(.hud__refusal--long:not(.hud__refusal--read)) .hud__corner--br {
+  visibility: hidden;
+}
+
+/* What stands in the notice's strip waits for it: the ticket, the range's bar, what is being said. */
+:root[data-glass='small']:has(.hud__refusal:not(.hud__refusal--read))
+  :is(.pilotage--sky, .range, .chat:not(.chat--open)) {
+  visibility: hidden;
+}
+
+:root[data-glass='small'] .hud__travel {
+  gap: 0;
+  min-width: 0;
+  padding: var(--space-0-5) var(--space-1-5);
+  /*
+   * Solid, like the plates on this glass. A bearing's label can lie under
+   * the travel line here, and seen through it was one word across another.
+   */
+  background: var(--panel);
+}
+
+:root[data-glass='small'] .hud__travel-name {
+  font-size: var(--size-body);
+  line-height: var(--leading-body);
+}
+
+/* A long name on a small glass is cut short before it runs off the edge of it. */
+:root[data-glass='small'] .bearing__name {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

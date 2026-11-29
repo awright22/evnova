@@ -40,6 +40,8 @@ export interface EndorsementText {
   readonly instruction: string;
   /** The keys or the control, where there is one. */
   readonly keys?: string;
+  /** The same line for a captain flying by the on-screen helm, where it differs. */
+  readonly touch?: string;
   /**
    * Where it can be earned.
    *
@@ -55,12 +57,14 @@ export const ENDORSEMENT_TEXT: Record<Endorsement, EndorsementText> = {
     heading: 'Under way',
     instruction: 'Take her off the mark and get the feel of her.',
     keys: 'Burn and turn',
+    touch: 'Push the stick where she should point, and out to its rim to burn',
     where: 'sky',
   },
   land: {
     heading: 'Alongside',
     instruction: 'Bring her in to a berth and make fast.',
     keys: 'L takes her in, or fly inside the ring and come alongside',
+    touch: 'Berth takes her in from anywhere',
     where: 'sky',
   },
   buy: {
@@ -72,6 +76,7 @@ export const ENDORSEMENT_TEXT: Record<Endorsement, EndorsementText> = {
     heading: 'Cleared outward',
     instruction: 'Plot a course on the chart and spool the lane.',
     keys: 'Open the chart, then spool',
+    touch: 'Chart to plot a course, then Spool',
     where: 'sky',
   },
   sell: {

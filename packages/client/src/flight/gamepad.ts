@@ -13,6 +13,7 @@
  */
 
 import type { Action } from '../shell/settings.ts';
+import { EdgeCounts, type Edge } from './edges.ts';
 import type { FlightIntent } from './input.ts';
 
 /**
@@ -76,11 +77,8 @@ export class GamepadInput {
   /** Which edge buttons were down last sample, so a hold is not a stream. */
   private readonly wasDown = new Set<number>();
 
-  private cycleRequests = 0;
-  private landRequests = 0;
-  private boardRequests = 0;
-  private chartRequests = 0;
-  private jumpRequests = 0;
+  /** Presses that act once, taken by the frame loop. */
+  readonly edges = new EdgeCounts();
 
   /** The first pad the browser is reporting, or nothing. */
   private pad(): Gamepad | undefined {
@@ -111,22 +109,23 @@ export class GamepadInput {
     };
 
     // Edges, counted once per press.
-    const edge = (index: number, bump: () => void): void => {
+    const edge = (which: Edge): void => {
+      const index = BUTTON[which];
       if (down(index)) {
         if (!this.wasDown.has(index)) {
           this.wasDown.add(index);
-          bump();
+          this.edges.bump(which);
         }
       } else {
         this.wasDown.delete(index);
       }
     };
 
-    edge(BUTTON.cycleTarget, () => this.cycleRequests++);
-    edge(BUTTON.land, () => this.landRequests++);
-    edge(BUTTON.board, () => this.boardRequests++);
-    edge(BUTTON.chart, () => this.chartRequests++);
-    edge(BUTTON.jump, () => this.jumpRequests++);
+    edge('cycleTarget');
+    edge('land');
+    edge('board');
+    edge('chart');
+    edge('jump');
 
     const stick = pad.axes[0] ?? 0;
     const turn: -1 | 0 | 1 =
@@ -140,67 +139,31 @@ export class GamepadInput {
       fireSecondary: down(BUTTON.fireSecondary),
     };
   }
-
-  takeCycleRequests(): number {
-    const count = this.cycleRequests;
-    this.cycleRequests = 0;
-    return count;
-  }
-
-  takeLandRequest(): boolean {
-    const asked = this.landRequests > 0;
-    this.landRequests = 0;
-    return asked;
-  }
-
-  takeBoardRequest(): boolean {
-    const asked = this.boardRequests > 0;
-    this.boardRequests = 0;
-    return asked;
-  }
-
-  takeChartRequest(): boolean {
-    const asked = this.chartRequests > 0;
-    this.chartRequests = 0;
-    return asked;
-  }
-
-  takeJumpRequest(): boolean {
-    const asked = this.jumpRequests > 0;
-    this.jumpRequests = 0;
-    return asked;
-  }
 }
 
 /**
- * Both hands at once.
+ * Every hand at once.
  *
  * Whichever is asking for something wins: a captain with a thumb on the
  * stick and a finger on the arrow key is one captain, and the hull should
- * do what either of them says rather than what the last frame decided.
+ * do what either of them says rather than what the last frame decided. The
+ * keyboard is always there; a pad or the on-screen helm that is not in use
+ * is passed as nothing and changes nothing.
  */
 export function mergeIntents(
   keyboard: FlightIntent,
-  pad: FlightIntent | undefined,
+  ...others: readonly (FlightIntent | undefined)[]
 ): FlightIntent {
-  if (!pad) return keyboard;
-  return {
-    turn: keyboard.turn !== 0 ? keyboard.turn : pad.turn,
-    thrust: keyboard.thrust === 1 || pad.thrust === 1 ? 1 : 0,
-    brake: keyboard.brake || pad.brake,
-    firePrimary: keyboard.firePrimary || pad.firePrimary,
-    fireSecondary: keyboard.fireSecondary || pad.fireSecondary,
-  };
-}
-
-/**
- * Did either hand ask for this?
- *
- * Both arguments are evaluated before the call, which is the point: the
- * edge readers clear themselves when read, so `a || b` would leave a pad
- * press queued on any frame the keyboard also fired, and it would arrive
- * one frame later as a second command nobody gave.
- */
-export function asked(keyboard: boolean, pad: boolean): boolean {
-  return keyboard || pad;
+  let merged = keyboard;
+  for (const other of others) {
+    if (!other) continue;
+    merged = {
+      turn: merged.turn !== 0 ? merged.turn : other.turn,
+      thrust: merged.thrust === 1 || other.thrust === 1 ? 1 : 0,
+      brake: merged.brake || other.brake,
+      firePrimary: merged.firePrimary || other.firePrimary,
+      fireSecondary: merged.fireSecondary || other.fireSecondary,
+    };
+  }
+  return merged;
 }

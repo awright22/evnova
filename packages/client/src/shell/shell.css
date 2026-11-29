@@ -14,13 +14,18 @@
  * two thirds of the screen with an empty third beside it. Capped, the tracks
  * are wider, the content fills them, and what is left over is split evenly
  * either side instead of all falling on the right.
+ *
+ * And a track is never wider than the page it is on. At a bare 380px a
+ * phone held upright, which is 360 to 430 wide with this page's own margins
+ * to come off that, had every panel run past its right-hand edge.
  */
 .shell {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   align-content: start;
   gap: var(--space-2);
   min-height: 100vh;
+  min-height: 100dvh;
   max-width: 1200px;
   margin-inline: auto;
   padding: var(--space-2);
@@ -302,6 +307,7 @@
   align-content: center;
   justify-content: start;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: var(--space-4) clamp(var(--space-3), 8vw, 200px);
   overflow: hidden;
   background: var(--void);
@@ -462,6 +468,7 @@
   align-content: start;
   justify-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: var(--space-2);
   background: var(--void);
 }

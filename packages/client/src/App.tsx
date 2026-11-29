@@ -293,6 +293,8 @@ function Sky({
   const [offersOpen, setOffersOpen] = useState(false);
   const [convoyOpen, setConvoyOpen] = useState(false);
   const [composing, setComposing] = useState(false);
+  // How many times the sky has had to be built again from nothing.
+  const [skyBuilt, setSkyBuilt] = useState(0);
 
   // Whether the Bourse's own note has been settled, which is what the
   // Register's note waits for.
@@ -779,10 +781,13 @@ function Sky({
           {snapshot.room && (
             <FlightView
               // The renderer bakes the palette into its textures and takes
-              // the effect density at startup, so those two settings rebuild
-              // it. Nobody is flying while the settings are open, and it is
-              // the honest alternative to a repaint path used twice a year.
-              key={`${snapshot.epoch}:${settings.palette}:${settings.quality}`}
+              // the effect density at startup, and the view decides once
+              // whether its helm is drawn on the glass, so those three
+              // settings rebuild it. Nobody is flying while the settings are
+              // open, and it is the honest alternative to a repaint path
+              // used twice a year. So does the browser taking the view's
+              // graphics away and giving them back empty: see `onRebuild`.
+              key={`${snapshot.epoch}:${settings.palette}:${settings.quality}:${settings.touch}:${skyBuilt}`}
               entry={
                 cameFrom.current === 'jumping'
                   ? 'arrival'
@@ -793,7 +798,9 @@ function Sky({
               room={snapshot.room}
               purse={purse}
               notice={snapshot.notice}
+              noticeCount={snapshot.noticeCount}
               noticeIsNews={snapshot.noticeIsNews}
+              onRebuild={() => setSkyBuilt((count) => count + 1)}
               onRange={snapshot.range !== undefined}
               course={snapshot.course}
               courseName={
@@ -813,6 +820,7 @@ function Sky({
               onJump={() => client.jumpPlotted()}
               onCancelJump={() => client.cancelJump()}
               composing={composing}
+              covered={chartOpen}
             />
           )}
           {snapshot.range && (

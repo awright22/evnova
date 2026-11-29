@@ -18,6 +18,35 @@ import { approachExp, clamp } from '@marque/shared';
  */
 export const PX_PER_UNIT = 3;
 
+/**
+ * The smaller side of the glass, in CSS pixels, at and above which the world
+ * is drawn at its full size.
+ *
+ * Every window a desktop or a tablet opens is at least this, so nothing
+ * changes there. A phone held sideways is not: its glass is 320 to 430 high.
+ */
+export const FULL_GLASS_PX = 600;
+
+/** The least the world is ever drawn at, as a share of its full size. */
+export const LEAST_FIT = 0.4;
+
+/**
+ * How large the world is drawn on a glass this size, as a share of full size.
+ *
+ * At three pixels to the unit a phone's glass shows about 245 units by 115,
+ * and the starter hull at top speed is across it in a little over a second:
+ * there is no flying by what can be seen. So a small glass draws the world smaller. Faster than in
+ * proportion, because the instruments and the thumbs take the same toll in
+ * pixels off a small glass as off a large one, and what is left clear is a
+ * smaller share of it. A phone's pixels are three to the CSS pixel, so a hull
+ * at 0.43 is still drawn with more of them than a desktop gives it.
+ */
+export function glassFit(width: number, height: number): number {
+  const side = Math.min(width, height);
+  if (!(side > 0) || side >= FULL_GLASS_PX) return 1;
+  return clamp((side / FULL_GLASS_PX) ** 1.5, LEAST_FIT, 1);
+}
+
 /** How quickly the camera converges on its target, as a time constant. */
 const FOLLOW_RATE = 1000 / 120;
 

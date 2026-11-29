@@ -10,6 +10,7 @@
  */
 
 import { DEFAULT_BINDINGS, type Action, type Binding } from '../shell/settings.ts';
+import { EDGES, EdgeCounts, type Edge } from './edges.ts';
 
 export interface FlightIntent {
   /** -1 left, 0 hold, 1 right. */
@@ -33,7 +34,7 @@ export interface FlightIntent {
  */
 function keysFor(bindings: Record<Action, Binding>): {
   held: Record<'turnLeft' | 'turnRight' | 'thrust' | 'brake' | 'firePrimary' | 'fireSecondary', Set<string>>;
-  edges: Record<'cycleTarget' | 'land' | 'board' | 'chart' | 'jump', Set<string>>;
+  edges: Record<Edge, Set<string>>;
   consumed: Set<string>;
 } {
   const set = (action: Action): Set<string> =>
@@ -67,12 +68,8 @@ function keysFor(bindings: Record<Action, Binding>): {
 export class KeyboardInput {
   private readonly pressed = new Set<string>();
   private keys: ReturnType<typeof keysFor>;
-  /** Edge-triggered presses, drained by the frame loop. */
-  private cycleRequests = 0;
-  private landRequests = 0;
-  private boardRequests = 0;
-  private chartRequests = 0;
-  private jumpRequests = 0;
+  /** Presses that act once, taken by the frame loop. */
+  readonly edges = new EdgeCounts();
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onKeyUp: (event: KeyboardEvent) => void;
   private readonly onBlur: () => void;
@@ -87,14 +84,13 @@ export class KeyboardInput {
       // Never swallow a key while the captain is typing somewhere.
       if (isTextEntry(event.target)) return;
       if (this.keys.consumed.has(event.code)) event.preventDefault();
-      // Cycling the mark is an edge: holding Tab should not spin through
-      // every hull in the system.
-      const { edges } = this.keys;
-      if (edges.cycleTarget.has(event.code) && !event.repeat) this.cycleRequests++;
-      if (edges.land.has(event.code) && !event.repeat) this.landRequests++;
-      if (edges.board.has(event.code) && !event.repeat) this.boardRequests++;
-      if (edges.chart.has(event.code) && !event.repeat) this.chartRequests++;
-      if (edges.jump.has(event.code) && !event.repeat) this.jumpRequests++;
+      // One press, one count: holding Tab should not spin through every
+      // hull in the system, so the browser's key-repeat is not a press.
+      if (!event.repeat) {
+        for (const edge of EDGES) {
+          if (this.keys.edges[edge].has(event.code)) this.edges.bump(edge);
+        }
+      }
       this.pressed.add(event.code);
     };
     this.onKeyUp = (event) => {
@@ -143,41 +139,6 @@ export class KeyboardInput {
   rebind(bindings: Record<Action, Binding>): void {
     this.keys = keysFor(bindings);
     this.pressed.clear();
-  }
-
-  /** How many times the captain asked for the next mark since the last call. */
-  takeCycleRequests(): number {
-    const count = this.cycleRequests;
-    this.cycleRequests = 0;
-    return count;
-  }
-
-  /** True when the captain asked to be taken alongside since the last call. */
-  takeLandRequest(): boolean {
-    const asked = this.landRequests > 0;
-    this.landRequests = 0;
-    return asked;
-  }
-
-  /** True when the captain asked to put a party aboard something. */
-  takeBoardRequest(): boolean {
-    const asked = this.boardRequests > 0;
-    this.boardRequests = 0;
-    return asked;
-  }
-
-  /** True when the captain asked for the chart. */
-  takeChartRequest(): boolean {
-    const asked = this.chartRequests > 0;
-    this.chartRequests = 0;
-    return asked;
-  }
-
-  /** True when the captain asked to jump since the last call. */
-  takeJumpRequest(): boolean {
-    const asked = this.jumpRequests > 0;
-    this.jumpRequests = 0;
-    return asked;
   }
 
   destroy(): void {

@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App.tsx';
 import { listenToControls } from './audio/controls.ts';
+import { watchGlass } from './shell/glass.ts';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('missing #root');
@@ -27,6 +28,10 @@ if (!container) throw new Error('missing #root');
 // sound missing from the next screen somebody writes. Silent until a
 // captain has touched something and the mix exists.
 listenToControls();
+
+// How large the screen is, said on the root before anything is laid out, so
+// a phone never sees one frame of the desktop's instruments.
+watchGlass();
 
 createRoot(container).render(
   <StrictMode>

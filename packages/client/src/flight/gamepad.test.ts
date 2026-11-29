@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ACTIONS } from '../shell/settings.ts';
-import { PAD_CONTROLS, asked, mergeIntents } from './gamepad.ts';
+import { PAD_CONTROLS, mergeIntents } from './gamepad.ts';
 import type { FlightIntent } from './input.ts';
 
 const REST: FlightIntent = {
@@ -51,24 +51,12 @@ describe('merging the two hands', () => {
     const merged = mergeIntents({ ...REST, thrust: 1 }, { ...REST, thrust: 1 });
     expect(merged.thrust).toBe(1);
   });
-});
 
-describe('asked', () => {
-  it('drains both readers rather than short-circuiting one of them', () => {
-    let keyboardReads = 0;
-    let padReads = 0;
-    const keyboard = (): boolean => {
-      keyboardReads += 1;
-      return true;
-    };
-    const pad = (): boolean => {
-      padReads += 1;
-      return true;
-    };
-    expect(asked(keyboard(), pad())).toBe(true);
-    expect(keyboardReads).toBe(1);
-    // The point of the helper: a press on the pad is not left queued because
-    // the keyboard also fired this frame.
-    expect(padReads).toBe(1);
+  it('takes a third hand the same way, and skips one that is not there', () => {
+    const touch: FlightIntent = { ...REST, turn: 1, brake: true };
+    expect(mergeIntents(REST, undefined, touch)).toEqual(touch);
+    // The pad has the turn; the stick's is not added to it or put over it.
+    const pad: FlightIntent = { ...REST, turn: -1 };
+    expect(mergeIntents(REST, pad, touch)).toEqual({ ...REST, turn: -1, brake: true });
   });
 });
