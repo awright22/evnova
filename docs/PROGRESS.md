@@ -1663,7 +1663,7 @@ Headless Chromium with software rendering, on this machine.
 
 | | Single-player build | A server on localhost |
 |---|---|---|
-| Server step rate (30 asked) | 30.1 a second here; 25.2 on GitHub's two-core runner | 30.0 a second |
+| Server step rate (30 asked) | 30.1 a second here; on GitHub's two-core runner, 25.2 on run 67 and 30.0 on run 70 | 30.0 a second |
 | Server step, mean / p99 | 0.125 ms / 0.6 ms | 0.195 ms / 0.52 ms |
 | Link time shown on the glass | 161 ms | 235 ms |
 | Client frame rate | 22 a second | 22 a second |
@@ -1728,11 +1728,12 @@ single-player build and looked at.
   Every check ran in headless Chromium. The APIs used (module workers,
   WebAssembly, IndexedDB, Web Locks) are in all three current browsers, but
   that is their documentation and not a run.
-- **The server shares the machine with the client, and falls behind on a
+- **The server shares the machine with the client, and can fall behind on a
   small one.** Here it held its 30 steps a second. On GitHub's runner, which
-  has two cores and draws in software, it held 25.2. A real server has a
-  machine of its own. A tester on an ordinary desktop should not see this,
-  and it has not been measured on one.
+  has two cores and draws in software, it held 25.2 on run 67 and 30.0 on
+  run 70: two readings, which do not say which is usual there. A real server
+  has a machine of its own. A tester on an ordinary desktop should not see
+  this, and it has not been measured on one or on a phone.
 - **The world stops when the tab closes.** A real server's economy keeps
   moving overnight; this one resumes where it was. Prices drift only while it
   is open.
@@ -1990,6 +1991,7 @@ failures. The browser is headless Chromium throughout.
 | `pnpm shots` | 48 of 48 at 1440 by 900. Larger than the window: Settings, and the two developer hull sheets. Not the sky, a berth, a counter, the chart, the title, the Register or the credits |
 | `pnpm build`, `pnpm build:solo` | both build. The client's script is 1,340.80 kB (409.79 kB gzipped), 12.90 kB more than before this work (4.38 kB gzipped), and its stylesheet 116.67 kB (18.11 kB gzipped). The single-player site is 3.8 MB in 49 files without source maps; five of the files are the manifest and the icons |
 | By hand, in the same browser | The sky, a mark, a landing and a berth at 667 by 320. The title, the Register, the recovery phrase, the turn notice and Settings held upright at 393 by 760, and Settings at 360 by 740. A berth at 1440 by 900, 1366 by 768 and 1920 by 1080, on this tree and on the commit before the work. The sky before and after its graphics context was taken away and given back |
+| CI on GitHub | run 70, on `c8809b0`, the last commit of this work: green on all six jobs. Its single-player job ran `pnpm play:solo` (41 of 41, L pressed once, the server in the worker at 30.0 steps a second) and then `pnpm play:phone`, for the first time on GitHub's runner: 30 of 30, Berth pressed once at both berths, no key pressed, in 2 minutes 28 seconds. This is the same Chromium on another machine; it is not a phone either |
 
 Pictures looked at from the two final sweeps, against `docs/ART_DIRECTION.md`.
 At phone size: the sky at rest and under burn, a mark, a fight, a seizure's
