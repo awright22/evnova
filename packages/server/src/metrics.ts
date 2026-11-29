@@ -13,6 +13,13 @@
 const WINDOW = 4096;
 
 export interface TickStats {
+  /**
+   * Steps taken since the room opened. Unlike `samples` it never stops
+   * counting, so two readings a known time apart give the rate the room is
+   * actually stepping at.
+   */
+  readonly steps: number;
+  /** How many of the most recent steps the figures below are drawn from. */
   readonly samples: number;
   readonly meanMs: number;
   readonly p50Ms: number;
@@ -28,8 +35,10 @@ export class TickMetrics {
   private count = 0;
   private cursor = 0;
   private spikes = 0;
+  private steps = 0;
 
   record(durationMs: number): void {
+    this.steps++;
     this.samples[this.cursor] = durationMs;
     this.cursor = (this.cursor + 1) % WINDOW;
     if (this.count < WINDOW) this.count++;
@@ -38,13 +47,14 @@ export class TickMetrics {
 
   stats(): TickStats {
     if (this.count === 0) {
-      return { samples: 0, meanMs: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0, maxMs: 0, over33Ms: 0 };
+      return { steps: 0, samples: 0, meanMs: 0, p50Ms: 0, p95Ms: 0, p99Ms: 0, maxMs: 0, over33Ms: 0 };
     }
 
     const sorted = Array.from(this.samples.subarray(0, this.count)).sort((a, b) => a - b);
     const total = sorted.reduce((sum, value) => sum + value, 0);
 
     return {
+      steps: this.steps,
       samples: this.count,
       meanMs: round(total / this.count),
       p50Ms: round(percentile(sorted, 0.5)),
@@ -59,6 +69,7 @@ export class TickMetrics {
     this.count = 0;
     this.cursor = 0;
     this.spikes = 0;
+    this.steps = 0;
   }
 }
 

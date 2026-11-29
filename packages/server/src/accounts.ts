@@ -16,7 +16,7 @@ import { eq } from 'drizzle-orm';
 
 import { EMPTY_LOADOUT, content, deriveStats, placeAll } from '@marque/shared';
 
-import { config } from './config.ts';
+import { config, isAdminCallsign } from './config.ts';
 import { schema, type Store } from './db/store.ts';
 
 /**
@@ -136,7 +136,7 @@ export class Accounts {
             deviceTokenHash: hashToken(deviceToken),
             recoveryHash: hashPhrase(recoveryPhrase, recoverySalt),
             recoverySalt,
-            isAdmin: config.adminCallsigns.includes(key),
+            isAdmin: isAdminCallsign(key),
             createdAt: now,
             lastSeenAt: now,
           })
@@ -189,7 +189,7 @@ export class Accounts {
     }
 
     return {
-      account: { id, callsign, isAdmin: config.adminCallsigns.includes(key) },
+      account: { id, callsign, isAdmin: isAdminCallsign(key) },
       deviceToken,
       recoveryPhrase,
     };

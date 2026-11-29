@@ -13,7 +13,7 @@ import { AuthError } from './accounts.ts';
 import { metricsReport } from './metrics.ts';
 import { FLUSH_INTERVAL_MS, world } from './world/World.ts';
 import { content, deriveStats, placeAll, reloadTuning, tuningSource } from '@marque/shared';
-import { config } from './config.ts';
+import { config, isAdminCallsign } from './config.ts';
 
 /** What a sign-up or recovery returns. Shown once, then stored by the client. */
 const SignUpBody = z.object({
@@ -73,9 +73,7 @@ function refuseUnlessAdmin(deviceToken: string): Response | undefined {
 
   try {
     const account = world().accounts.signIn(deviceToken);
-    return config.adminCallsigns.includes(account.callsign.trim().toLowerCase())
-      ? undefined
-      : denied;
+    return isAdminCallsign(account.callsign) ? undefined : denied;
   } catch {
     return denied;
   }

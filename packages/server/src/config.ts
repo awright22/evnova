@@ -4,6 +4,11 @@
  * Nothing else in the server reads `process.env` directly: a missing or
  * malformed value fails at startup with a readable message rather than
  * surfacing as a strange runtime error later.
+ *
+ * The single-player build runs this server in a browser, where there is no
+ * process to have an environment. It puts the same settings, under the same
+ * names, on `globalThis.MARQUE_SETTINGS` before the server's modules load, and
+ * they are read from there instead.
  */
 
 import { z } from 'zod';
@@ -56,7 +61,12 @@ const schema = z.object({
   SNAPSHOT_KEEP: z.coerce.number().int().positive().default(7),
 });
 
-const parsed = schema.safeParse(process.env);
+declare global {
+  /** Settings for a server with no process environment. See the note above. */
+  var MARQUE_SETTINGS: Record<string, string | undefined> | undefined;
+}
+
+const parsed = schema.safeParse(globalThis.MARQUE_SETTINGS ?? process.env);
 
 if (!parsed.success) {
   const lines = parsed.error.issues.map((issue) => `  ${issue.path.join('.')}: ${issue.message}`);
@@ -85,3 +95,18 @@ export const config = {
 } as const;
 
 export type Config = typeof config;
+
+/** In `ADMIN_CALLSIGNS`, the entry that names every captain. */
+const EVERY_CAPTAIN = '*';
+
+/**
+ * Whether a callsign has admin rights.
+ *
+ * A lone `*` in `ADMIN_CALLSIGNS` gives them to every captain. That is for a
+ * world with one captain in it, which is what the single-player build is; a
+ * callsign cannot contain the character, so it can never name somebody.
+ */
+export function isAdminCallsign(callsign: string): boolean {
+  const key = callsign.trim().toLowerCase();
+  return config.adminCallsigns.includes(EVERY_CAPTAIN) || config.adminCallsigns.includes(key);
+}
