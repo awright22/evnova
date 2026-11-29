@@ -211,9 +211,9 @@ describe('a world that starts', () => {
 describe('a world with no worker', () => {
   it('fails as a world that would not start, so the client has something to show', async () => {
     const { failedLink } = await import('../workerLink.ts');
-    const link = failedLink(new SoloError('broken', 'this browser would not start a worker'));
+    const link = failedLink(new SoloError('unsupported', 'this browser would not start a worker'));
 
-    await expect(link.ready).rejects.toMatchObject({ reason: 'broken' });
+    await expect(link.ready).rejects.toMatchObject({ reason: 'unsupported' });
     await expect(
       link.http({ method: 'GET', url: `${HTTP}/health`, headers: {}, body: undefined }),
     ).rejects.toBeInstanceOf(SoloError);
@@ -310,10 +310,14 @@ describe('a world that does not start', () => {
         raise = onError;
       },
     });
+    const pending = link.save();
     raise?.('the script would not load');
     await expect(link.ready).rejects.toMatchObject({
-      reason: 'broken',
+      reason: 'unsupported',
       message: 'the script would not load',
     });
+    // Nobody is there to answer, so nothing asked of it is left waiting.
+    await expect(pending).rejects.toBeInstanceOf(SoloError);
+    await expect(link.erase()).rejects.toBeInstanceOf(SoloError);
   });
 });

@@ -138,6 +138,27 @@ describe('the store on SQLite in WebAssembly', () => {
     expect(commits).toBe(1);
   });
 
+  it('still reports a transaction as done when the listener for it fails', () => {
+    const store = openSqliteStore(new SQL.Database(), {
+      onCommit: () => {
+        throw new Error('the listener broke');
+      },
+    });
+    const complaints: unknown[] = [];
+    const original = console.error;
+    console.error = (...said: unknown[]) => complaints.push(said);
+    try {
+      expect(store.transaction(() => {
+        note(store, 'a', '1');
+        return 'done';
+      })).toBe('done');
+    } finally {
+      console.error = original;
+    }
+    expect(read(store, 'a')).toBe('1');
+    expect(complaints).toHaveLength(1);
+  });
+
   it('refuses a transaction that hands back a promise', () => {
     const store = fresh();
     expect(() =>

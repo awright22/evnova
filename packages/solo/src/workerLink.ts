@@ -80,6 +80,8 @@ interface Waiting<T> {
 /** Tell the worker to start the world, and return the link to it. */
 export function connectWorker(worker: WorkerLike, options: SoloOptions = {}): WorkerLink {
   let failure: SoloError | undefined;
+  /** Set when the worker itself never ran, as distinct from running and reporting a failed start. */
+  let noWorker: SoloError | undefined;
   let started = false;
   let lastId = 0;
   const requests = new Map<number, Waiting<LinkResponse>>();
@@ -143,18 +145,31 @@ export function connectWorker(worker: WorkerLike, options: SoloOptions = {}): Wo
 
   worker.listen(receive, (message) => {
     // Before the world is up, an error in the worker means it will never be:
-    // its script did not load, or starting threw outside the start itself.
+    // its script did not load, or was not allowed to run. That is the page's
+    // surroundings refusing it and not a world gone wrong, so it is reported
+    // as unsupported, which offers no remedy that would throw a world away.
     // Afterwards it is one fault in a running server, which the browser has
     // already logged, and the session goes on.
-    if (!started) fail(new SoloError('broken', message ?? 'the worker stopped before the world was up'));
+    if (!started) {
+      const gone = new SoloError('unsupported', message ?? 'the worker stopped before the world was up');
+      fail(gone);
+      // A worker that reported a failed start is still there to be told to
+      // erase the kept world. One that never ran is not, and anything asked
+      // of it would wait for ever, so those are refused here.
+      noWorker = gone;
+      for (const waiting of jobs.values()) waiting.reject(gone);
+      jobs.clear();
+    }
   });
 
-  const job = (kind: 'save' | 'erase'): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
+  const job = (kind: 'save' | 'erase'): Promise<void> => {
+    if (noWorker) return Promise.reject(noWorker);
+    return new Promise<void>((resolve, reject) => {
       lastId += 1;
       jobs.set(lastId, { resolve, reject });
       worker.postMessage({ kind, id: lastId }, []);
     });
+  };
 
   worker.postMessage({ kind: 'boot', options }, []);
 

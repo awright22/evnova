@@ -103,7 +103,16 @@ export function openSqliteStore(database: Database, options: SqliteStoreOptions 
       // free to read the database or copy it.
       if (committed) {
         committed = false;
-        if (open) options.onCommit?.();
+        if (open) {
+          try {
+            options.onCommit?.();
+          } catch (error) {
+            // The transaction is committed whatever the listener does. If its
+            // failure escaped from here, the caller would be told that work
+            // which has been done had failed.
+            console.error('a listener for a committed transaction failed:', error);
+          }
+        }
       }
     }
   };
