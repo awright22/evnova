@@ -15,6 +15,7 @@
 import { DEFAULT_VOLUMES, type Volumes } from '../audio/mix.ts';
 import { invalidatePalette } from '../flight/palette.ts';
 import { existingMix } from '../audio/shared.ts';
+import { SETTINGS_KEY } from '../storage.ts';
 
 /** Everything a captain can be asked to press. */
 export const ACTIONS = [
@@ -90,7 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bindings: DEFAULT_BINDINGS,
 };
 
-const KEY = 'marque.settings';
+const KEY = SETTINGS_KEY;
 
 /** The narrowest and widest the interface may be scaled. */
 export const SCALE_RANGE = { min: 0.85, max: 1.3 } as const;

@@ -93,6 +93,19 @@ const EMPTY_PURSE: Purse = {
 /** The least time a lane holds a hull, in milliseconds: long enough to be seen. */
 const LANE_MS = 700;
 
+/** What the Register tells a captain whose device it does not recognise. */
+const UNKNOWN_CAPTAIN =
+  'The Register holds no captain against this device. File for a new ticket, ' +
+  'or move an account here with its recovery phrase.';
+
+/** The server's reason for refusing a device token it has no account for. */
+const BAD_TOKEN = 'bad-token';
+
+/** Whether a join was refused because the server does not know the token. */
+function refusedAsUnknown(error: unknown): boolean {
+  return error instanceof Error && error.message === BAD_TOKEN;
+}
+
 export type GameMode =
   | { kind: 'connecting' }
   | { kind: 'register'; message: string | undefined }
@@ -608,6 +621,17 @@ export class GameClient {
 
       this.attach(room, destination);
     } catch (error) {
+      // The Register does not know the captain this device is signed in as:
+      // the account was moved to another device, or the world is not the one
+      // it was opened in. Retrying cannot help and neither can a failure
+      // screen, which is where this used to end, with nothing on it to press.
+      // The Register is where it can be put right. The stored account is left
+      // alone until a new one replaces it.
+      if (this.account && refusedAsUnknown(error)) {
+        this.mode = { kind: 'register', message: UNKNOWN_CAPTAIN };
+        this.emit();
+        return;
+      }
       this.fail(error);
     }
   }

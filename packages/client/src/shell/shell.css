@@ -250,6 +250,40 @@
 }
 
 /*
+ * The single-player build's own block: where its world is kept, and the one
+ * control that throws it away. The warning is set as an alert, because red
+ * here means what it means everywhere: something is about to be lost.
+ */
+.shell__world {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--text-secondary);
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body-sm);
+}
+
+.shell__world-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+.shell__world-act .shell__note {
+  grid-column: auto;
+}
+
+.shell__world-warning {
+  flex-basis: 100%;
+  padding: var(--space-1) var(--space-1-5);
+  border-left: 2px solid var(--danger);
+  background: var(--danger-wash);
+  color: var(--text-secondary);
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body-sm);
+}
+
+/*
  * The title.
  *
  * A sky from the game itself, and one plate on it to the left of the world
@@ -405,6 +439,21 @@
   text-transform: none;
   letter-spacing: normal;
   font-family: var(--font-sans);
+}
+
+/* The single-player build's line about itself. Set as the version is: a note. */
+.title__solo {
+  margin: 0;
+  max-width: 44ch;
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: normal;
+  font-family: var(--font-sans);
+  line-height: var(--leading-body-sm);
+}
+
+.title__solo[data-world='failed'] {
+  color: var(--text-secondary);
 }
 
 /* Credits: a document, so it is set like one. */

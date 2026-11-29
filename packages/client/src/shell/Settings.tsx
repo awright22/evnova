@@ -16,6 +16,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Volumes } from '../audio/mix.ts';
 import { playNotice } from '../audio/notices.ts';
 import { PAD_CONTROLS, connectedPad } from '../flight/gamepad.ts';
+import { soloWorld } from '../solo.ts';
+import { startNewWorld } from './newWorld.ts';
 import {
   ACTIONS,
   ACTION_NAMES,
@@ -107,6 +109,20 @@ export function Settings({
     },
     [onChange, settings],
   );
+
+  // The single-player build keeps a world of its own in this browser, and
+  // this is where it can be thrown away. Asked twice: it cannot be undone.
+  const solo = soloWorld();
+  const [startingOver, setStartingOver] = useState<'idle' | 'asked' | 'working' | 'failed'>('idle');
+  const startOver = useCallback(() => {
+    if (!solo) return;
+    setStartingOver('working');
+    // On success the page reloads, so there is nothing to do afterwards.
+    startNewWorld(solo).catch((error: unknown) => {
+      console.error(`starting a new world: ${error instanceof Error ? error.message : String(error)}`);
+      setStartingOver('failed');
+    });
+  }, [solo]);
 
   /** Which other actions a key is already bound to, so a clash is visible. */
   const clashes = (code: string, mine: Action): string[] => {
@@ -304,6 +320,55 @@ export function Settings({
           </span>
         </footer>
       </section>
+
+      {solo && (
+        <section className="panel shell__block" aria-label="This world">
+          <header className="panel-header">
+            <h2>This world</h2>
+            <span className="micro">Single-player build</span>
+          </header>
+          <div className="shell__rows">
+            <p className="shell__world">
+              The world runs in this browser and is kept in its storage, on this device only.
+              Clearing this site&apos;s data in the browser removes it.
+            </p>
+            {startingOver === 'idle' || startingOver === 'failed' ? (
+              <div className="shell__world-act">
+                <button type="button" className="button" onClick={() => setStartingOver('asked')}>
+                  Start a new world
+                </button>
+                {startingOver === 'failed' && (
+                  <span className="micro shell__note">
+                    The kept world could not be removed. It is still here.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="shell__world-act" role="group" aria-label="Start a new world">
+                <span className="shell__world-warning">
+                  This throws away the world and the captain in it. It cannot be undone.
+                </span>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={startingOver === 'working'}
+                  onClick={startOver}
+                >
+                  {startingOver === 'working' ? 'Starting over…' : 'Throw it away and start over'}
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={startingOver === 'working'}
+                  onClick={() => setStartingOver('idle')}
+                >
+                  Keep it
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

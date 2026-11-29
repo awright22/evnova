@@ -28,7 +28,9 @@ import { Board } from './commissions/Board.tsx';
 import { Convoy } from './convoy/Convoy.tsx';
 import { Offers } from './offers/Offers.tsx';
 import { Admin } from './admin/Admin.tsx';
-import { httpBaseFrom, loadAccount } from './game/account.ts';
+import { forgetAccount, httpBaseFrom, loadAccount } from './game/account.ts';
+import { soloFailureOf, soloWorld, type SoloStatus } from './solo.ts';
+import { startNewWorld } from './shell/newWorld.ts';
 import { Title } from './shell/Title.tsx';
 import { flightAudio } from './audio/flight.ts';
 import { playNotice } from './audio/notices.ts';
@@ -56,6 +58,15 @@ import { HullSheet } from './flight/HullSheet.tsx';
 import { WorldSheet } from './flight/WorldSheet.tsx';
 import { BUILD_VERSION, SERVER_URL } from './net/connection.ts';
 import './styles/boot.css';
+
+/**
+ * What the boot screens name as the terminal the client is talking to.
+ *
+ * A server's address, except in the single-player build, where the address
+ * is a made-up one that is answered inside the page and would tell a reader
+ * nothing.
+ */
+const TERMINAL = soloWorld() ? 'This browser' : SERVER_URL;
 
 export function App(): React.JSX.Element {
   // The admin page is not a game screen: it is reached by URL, shows the
@@ -98,6 +109,44 @@ export function App(): React.JSX.Element {
   }, []);
 
   /**
+   * The single-player build's world: starting, up, or why it is not.
+   *
+   * Undefined against a server, which is every build but that one. The game
+   * is not started until the world is up, so the client never asks a world
+   * that is half made, and a world that failed is reported as that and not
+   * as a server that cannot be reached.
+   */
+  const solo = soloWorld();
+  const [world, setWorld] = useState<SoloStatus | undefined>(() =>
+    solo ? { kind: 'starting' } : undefined,
+  );
+  useEffect(() => {
+    if (!solo) return undefined;
+    let watching = true;
+    solo.ready.then(
+      ({ restored }) => {
+        if (!watching) return;
+        // A world made on this visit has no captains in it. Whoever this
+        // device was signed in as belonged to a world that is gone, and
+        // offering to take them back to it would end in a refusal.
+        if (!restored) forgetAccount();
+        setWorld({ kind: 'up', restored });
+      },
+      (error: unknown) => {
+        if (!watching) return;
+        setWorld({
+          kind: 'failed',
+          reason: soloFailureOf(error),
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    );
+    return () => {
+      watching = false;
+    };
+  }, [solo]);
+
+  /**
    * Where the shell is standing.
    *
    * The title comes first, unless a capture or a test asked to go straight
@@ -133,9 +182,32 @@ export function App(): React.JSX.Element {
       <Title
         version={BUILD_VERSION}
         returning={loadAccount() !== undefined}
+        solo={world}
         onEnter={() => setShell('game')}
         onSettings={() => setShell('settings')}
         onCredits={() => setShell('credits')}
+      />
+    );
+  }
+
+  if (world?.kind === 'starting') {
+    return <Waiting heading="Opening the world." detail={TERMINAL} />;
+  }
+
+  if (world?.kind === 'failed' && solo) {
+    return world.reason === 'open-elsewhere' ? (
+      <Failure
+        heading="Open in another tab"
+        body="This browser's world is already running in another tab. Two would save over each other, so this one has not been started. Close the other tab, then reload this page."
+        detail={world.detail}
+        action={{ label: 'Reload', run: () => window.location.reload() }}
+      />
+    ) : (
+      <Failure
+        heading="The world would not open"
+        body="The world kept in this browser could not be started. It may have been saved by a newer build than this one. Starting a new world throws the kept one away, and the captain in it."
+        detail={world.detail}
+        action={{ label: 'Start a new world', run: () => void startNewWorld(solo) }}
       />
     );
   }
@@ -179,7 +251,7 @@ function Game({
     };
   }, []);
 
-  if (!client) return <Waiting heading="Opening the link." detail={SERVER_URL} />;
+  if (!client) return <Waiting heading="Opening the link." detail={TERMINAL} />;
   return <Sky client={client} settings={settings} onSettings={onSettings} />;
 }
 
@@ -425,12 +497,13 @@ function Sky({
       return (
         <Register
           httpBase={client.httpBase}
+          notice={mode.message}
           onSignedIn={(account) => void client.signedIn(account)}
         />
       );
 
     case 'connecting':
-      return <Waiting heading="Opening the link." detail={SERVER_URL} />;
+      return <Waiting heading="Opening the link." detail={TERMINAL} />;
 
     case 'jumping': {
       const bound = chart?.byId.get(mode.to);
@@ -753,7 +826,7 @@ function Sky({
           heading={mode.heading}
           body={mode.body}
           detail={mode.detail}
-          onRetry={mode.canRetry ? () => client.retry() : undefined}
+          action={mode.canRetry ? { label: 'Try again', run: () => client.retry() } : undefined}
         />
       );
   }
@@ -789,12 +862,13 @@ function Failure({
   heading,
   body,
   detail,
-  onRetry,
+  action,
 }: {
   heading: string;
   body: string;
   detail: string;
-  onRetry: (() => void) | undefined;
+  /** The one thing there is to do about it, if there is one. */
+  action: { readonly label: string; run: () => void } | undefined;
 }): React.JSX.Element {
   return (
     <main className="boot">
@@ -818,16 +892,16 @@ function Failure({
               <span className="micro boot__detail-label">Detail</span>
               <span className="boot__detail-text">{detail}</span>
             </p>
-            {onRetry && (
-              <button type="button" className="button button--primary" onClick={onRetry}>
-                Try again
+            {action && (
+              <button type="button" className="button button--primary" onClick={action.run}>
+                {action.label}
               </button>
             )}
           </div>
         </div>
 
         <footer className="boot__footer">
-          <Field label="Terminal" value={SERVER_URL} />
+          <Field label="Terminal" value={TERMINAL} />
           <Field label="Build" value={BUILD_VERSION} />
         </footer>
       </div>

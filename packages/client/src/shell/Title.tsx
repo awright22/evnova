@@ -14,6 +14,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import type { SoloStatus } from '../solo.ts';
+
 import { drawTitleConvoy, drawTitleSky, drawTitleWorld } from './titleScene.ts';
 import './shell.css';
 
@@ -22,9 +24,31 @@ const SETTLE_MS = 160;
 
 type Layer = 'sky' | 'world' | 'convoy';
 
+/**
+ * What the single-player build says about itself under the version.
+ *
+ * In plain terms and not the game's own, because it is about the build and
+ * not about the world: where the world is, and whether it has come up.
+ */
+function soloLine(solo: SoloStatus): string {
+  switch (solo.kind) {
+    case 'starting':
+      return 'Single-player build. Opening the world kept in this browser.';
+    case 'up':
+      return solo.restored
+        ? 'Single-player build. The world runs in this browser and is kept here.'
+        : 'Single-player build. A new world has been made. It runs in this browser and is kept here.';
+    case 'failed':
+      return solo.reason === 'open-elsewhere'
+        ? 'Single-player build. Its world is open in another tab, so it has not been opened here.'
+        : 'Single-player build. The world kept in this browser would not open.';
+  }
+}
+
 export function Title({
   version,
   returning,
+  solo,
   onEnter,
   onSettings,
   onCredits,
@@ -32,6 +56,8 @@ export function Title({
   readonly version: string;
   /** True when this device already has a captain on the Register. */
   readonly returning: boolean;
+  /** How the single-player world's start is going. Undefined against a server. */
+  readonly solo?: SoloStatus | undefined;
   onEnter: () => void;
   onSettings: () => void;
   onCredits: () => void;
@@ -134,6 +160,11 @@ export function Title({
         </div>
 
         <p className="title__version micro">{version}</p>
+        {solo !== undefined && (
+          <p className="title__solo micro" data-world={solo.kind}>
+            {soloLine(solo)}
+          </p>
+        )}
       </div>
     </main>
   );

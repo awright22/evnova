@@ -132,6 +132,17 @@
   font-size: var(--size-body-sm);
 }
 
+/* Why the captain has been sent here. Not a refusal of anything they did. */
+.register__notice {
+  margin: 0;
+  padding: var(--space-1) var(--space-1-5);
+  border-left: 2px solid var(--amber-dim);
+  background: var(--raised);
+  color: var(--text-secondary);
+  font-size: var(--size-body-sm);
+  line-height: var(--leading-body-sm);
+}
+
 .register__footer {
   display: flex;
   justify-content: flex-end;

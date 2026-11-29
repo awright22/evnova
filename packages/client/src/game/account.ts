@@ -6,8 +6,13 @@
  * losing the device would not be the thing it protects against.
  */
 
-const TOKEN_KEY = 'marque.deviceToken';
-const CALLSIGN_KEY = 'marque.callsign';
+import { soloWorld } from '../solo.ts';
+import { storageKeys, type StorageKeys } from '../storage.ts';
+
+/** Where this build keeps its captain. Asked each time, not held. */
+function keys(): StorageKeys {
+  return storageKeys(soloWorld() !== undefined);
+}
 
 export interface StoredAccount {
   readonly callsign: string;
@@ -21,8 +26,8 @@ export interface NewAccount extends StoredAccount {
 
 export function loadAccount(): StoredAccount | undefined {
   try {
-    const deviceToken = localStorage.getItem(TOKEN_KEY);
-    const callsign = localStorage.getItem(CALLSIGN_KEY);
+    const deviceToken = localStorage.getItem(keys().deviceToken);
+    const callsign = localStorage.getItem(keys().callsign);
     if (!deviceToken || !callsign) return undefined;
     return { deviceToken, callsign };
   } catch {
@@ -33,8 +38,8 @@ export function loadAccount(): StoredAccount | undefined {
 
 export function saveAccount(account: StoredAccount): void {
   try {
-    localStorage.setItem(TOKEN_KEY, account.deviceToken);
-    localStorage.setItem(CALLSIGN_KEY, account.callsign);
+    localStorage.setItem(keys().deviceToken, account.deviceToken);
+    localStorage.setItem(keys().callsign, account.callsign);
   } catch {
     // Not fatal: the session still works, it just will not be remembered.
   }
@@ -42,8 +47,8 @@ export function saveAccount(account: StoredAccount): void {
 
 export function forgetAccount(): void {
   try {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(CALLSIGN_KEY);
+    localStorage.removeItem(keys().deviceToken);
+    localStorage.removeItem(keys().callsign);
   } catch {
     // Nothing to do.
   }

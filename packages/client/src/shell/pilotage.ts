@@ -17,6 +17,9 @@
  * being told once more.
  */
 
+import { soloWorld } from '../solo.ts';
+import { storageKeys } from '../storage.ts';
+
 /** The seven things the clerk wants to see, in the order they happen. */
 export const ENDORSEMENTS = [
   'fly',
@@ -97,11 +100,14 @@ export interface Pilotage {
 
 export const FRESH_TICKET: Pilotage = { done: [], confirmed: false };
 
-const KEY = 'marque.pilotage';
+/** Where this build keeps the ticket. Asked each time, not held. */
+function ticketKey(): string {
+  return storageKeys(soloWorld() !== undefined).pilotage;
+}
 
 export function loadPilotage(): Pilotage {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(ticketKey());
     if (raw === null) return FRESH_TICKET;
     const stored = JSON.parse(raw) as Partial<Pilotage>;
     const done = Array.isArray(stored.done)
@@ -117,9 +123,18 @@ export function loadPilotage(): Pilotage {
 
 export function savePilotage(pilotage: Pilotage): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(pilotage));
+    localStorage.setItem(ticketKey(), JSON.stringify(pilotage));
   } catch {
     // Nothing to be done. It still holds for this session.
+  }
+}
+
+/** Forget the ticket, so the next captain on this device is issued a fresh one. */
+export function forgetPilotage(): void {
+  try {
+    localStorage.removeItem(ticketKey());
+  } catch {
+    // Nothing to be done.
   }
 }
 
@@ -265,7 +280,10 @@ export const HINT_TEXT: Record<HintKey, HintText> = {
   },
 };
 
-const HINT_STORE = 'marque.hints';
+/** Where this build keeps which notes have been read. Asked each time, not held. */
+function hintsKey(): string {
+  return storageKeys(soloWorld() !== undefined).hints;
+}
 
 /**
  * What has been seen, in one place.
@@ -280,7 +298,7 @@ const watchers = new Set<() => void>();
 
 function read(): readonly HintKey[] {
   try {
-    const raw = localStorage.getItem(HINT_STORE);
+    const raw = localStorage.getItem(hintsKey());
     if (raw === null) return [];
     const stored = JSON.parse(raw) as unknown;
     if (!Array.isArray(stored)) return [];
@@ -304,7 +322,7 @@ export function settleHint(key: HintKey): void {
   if (hintSeen(key)) return;
   seen = [...hintsSeen(), key];
   try {
-    localStorage.setItem(HINT_STORE, JSON.stringify(seen));
+    localStorage.setItem(hintsKey(), JSON.stringify(seen));
   } catch {
     // Nothing to be done. It still holds for this session.
   }
@@ -320,7 +338,7 @@ export function watchHints(watcher: () => void): () => void {
 export function forgetHints(): void {
   seen = [];
   try {
-    localStorage.removeItem(HINT_STORE);
+    localStorage.removeItem(hintsKey());
   } catch {
     // Nothing to be done.
   }

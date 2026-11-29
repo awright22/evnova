@@ -14,12 +14,14 @@ import './register.css';
 
 export interface RegisterProps {
   readonly httpBase: string;
+  /** Why the captain is here, when it is not their first time. */
+  readonly notice?: string | undefined;
   onSignedIn: (account: StoredAccount) => void;
 }
 
 type Tab = 'open' | 'recover';
 
-export function Register({ httpBase, onSignedIn }: RegisterProps): React.JSX.Element {
+export function Register({ httpBase, notice, onSignedIn }: RegisterProps): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('open');
   const [callsign, setCallsign] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -120,6 +122,7 @@ export function Register({ httpBase, onSignedIn }: RegisterProps): React.JSX.Ele
         </div>
 
         <div className="register__body">
+          {notice !== undefined && <p className="register__notice">{notice}</p>}
           <label className="register__field">
             <span className="label">Callsign</span>
             <input
