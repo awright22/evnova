@@ -81,9 +81,10 @@ How much to run depends on what changed. Run `pnpm check` after every change. Ru
 ### Tools and checks
 A tool's verdict has to be about the game, not about the tool or the machine it ran on. Each rule here exists because breaking it produced a wrong finding about the game more than once.
 - A tool that cannot find what it needs says so and fails. A quiet false, an empty list or a default reads as a finding about the game. When a result is surprising, make the tool print what it can see before theorising about the cause.
-- A tool asserts nothing about the machine it runs on: not a path, an address or a speed. Check and fall back, or measure and report the measurement.
+- A tool asserts nothing about the machine it runs on: not a path, an address or a speed. Check and fall back, or measure and report the measurement, with what the machine was beside it (`machineSeen` in `tools/harness`). A doc does the same: a machine's processors or graphics are written down from a reading, not from what such machines usually have.
 - A tool takes the game's numbers from the game. Import the constant instead of writing out a range, a speed, a radius or an interval that `packages/shared` defines, so the tool moves when the game does.
 - A tool waits on state, not on a timer. A timer measures the machine.
+- A tool decides on one look at the page. Two reads are two moments, and what changed between them reads as a state the game was never in: a hull that came alongside between a look for the berth and a look at the panel had "an empty panel", and the press made at it was counted as a second request to land.
 - A session is called passing when it passes the way CI starts it: with no flags, and again with `--slow 6`. A flag that takes pictures or slows the page changes when each press lands, and a run that needs the flag is not the run that gates a push.
 - A check or a capture seeds what it needs and names it, instead of using whatever an earlier one left in the world. One screen run alone is a different world from the full sweep, so run the sweep before calling a screen fixed.
 - A tool that stops says what the page was showing when it did. A control that was never found says nothing about why, and the reason is usually on the screen.

@@ -1789,4 +1789,35 @@ on purpose: it was found because another capture happened to have a mark up
 while somebody was speaking. `chat-at-rest` is that state, so the sweep is
 48 screens.
 
+**2026-11-29. The scripted landing goes by one look at the page, and waits for an answer.**
+After the work was pushed, CI run 71 passed on a runner that took twice as
+long over the keyboard voyage as the one before it (159 seconds against
+77), and that voyage reported "L pressed 2 times", the second with nothing
+on the travel panel. The fix made earlier in this work, asking the berth by
+the faster of the two hulls, was in. I could not make the game need a
+second press: one press brought her alongside ten times in ten, pressed
+from at once to 2.5 seconds after the engine was let go, half of them with
+six busy processes on four processors. What a run made to need two presses
+did show was the session reporting three. `takeHerIn` asked the page three
+separate things in turn: is the berth's screen up, what does the travel
+panel say, what does the notice line say. A hull that came alongside after
+the first and before the second had no panel, which came back as an empty
+string, which is what an empty panel also is; L was pressed at the berth
+and counted. Each read also gave up after half a second and returned the
+same empty string, which on a slow enough page is a third way to the same
+wrong press. That was measured at up to 446 ms with the page twenty times
+slower and never over, so it is a way it could have happened and not one it
+was seen to. The phone's hand could not do any of it, because its Berth
+button goes with the sky and it counts only what it presses.
+`takeHerIn` now asks the page once for everything it goes by: whether the
+sky is up, whether the berth is, the panel, the notice line and the speed.
+It presses only on a look that shows the sky with no helm on her. Having
+pressed, it waits for the game to answer (the helm taking her, the approach
+beginning, or a refusal) before it will press again, for up to ten seconds,
+so a slow acceptance is not asked twice. And when a landing does take more
+than one press, it prints each change in what the glass read from the first
+press on. Run against a landing made to take two presses, three times, it
+reported two each time with the whole sequence. What this does not settle
+is in `PROGRESS.md`, under the single-player build's known issues.
+
 No dependency was added.

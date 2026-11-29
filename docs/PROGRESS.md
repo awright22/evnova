@@ -1762,21 +1762,37 @@ single-player build and looked at.
   version of this report said the branch had to be merged to `main` first,
   which was an assumption nobody had checked. The workflow's layout step was
   run locally for both cases, with and without a server URL.
-- **On a slow page the helm's first approach can be let go.** With every
-  page six times slower, one press of L was not enough in the single-player
-  session: the panel went from "too fast to come alongside" to empty, and a
-  second press landed her. At full speed one press has always been enough.
-  What made the helm let go was not captured: the refusal line, if there was
-  one, had cleared by the time the session looked. It is how the first
-  voyage failed on GitHub's runner before it was changed to ask again.
-  *Later the same day, in the touch work below:* the phone voyage did
-  capture it. The line was "too fast to be taken alongside": the client
-  asked for the berth by the speed of the hull it draws, and the berth
-  judges by the server's, which is still the faster while she slows. The
-  client asks by the faster of the two now. Since then every landing in a
-  slowed session has taken one press: one here with L, and four by the
-  Berth button across two runs of the phone voyage. Five landings is not a
-  proof, and the sessions still ask again if they are refused.
+- **A landing was reported as taking two presses of L on a slow page. Part
+  of that was the game and part was the session's own count; both are
+  changed.** As first written here: with every page six times slower, one
+  press of L was not enough in the single-player session. The panel went
+  from "too fast to come alongside" to empty, and a second press landed
+  her. What made the helm let go was not captured.
+  *The game's part, found in the touch work below.* The phone voyage caught
+  a refusal, "too fast to be taken alongside": the client asked for the
+  berth by the speed of the hull it draws, and the berth judges by the
+  server's, which is still the faster while she slows. The client asks by
+  the faster of the two now.
+  *The session's part, found after that.* Run 71 on GitHub, on a runner
+  that took twice as long over the session as run 70's, reported two presses
+  of L again with that fix in: nothing on the panel before the second, and
+  no refusal. Tried here, one press brought her alongside ten times out of
+  ten, pressed from at once to 2.5 seconds after the engine was let go, five
+  of them with every processor loaded. What did show up, in a run made to need two
+  presses, was a third that nothing needed. The session looked for the
+  berth's screen and then, as a separate read, at the travel panel. A hull
+  that came alongside between the two had no panel; the session took that
+  for an empty one, pressed L at the berth, and counted it. A keyboard
+  always has an L to press. The phone's Berth button goes with the sky, so
+  the phone voyage could not make this mistake, and never reported it. The
+  session now goes by one look at the page, presses only when that look
+  shows the sky with no helm on her, and waits for the game to answer one
+  press before it considers another.
+  *What is not known:* whether every earlier report of two presses was that
+  miscount. The first one, quoted above, began from "too fast" and may have
+  been the game's refusal, the miscount, or both. If a landing takes two
+  presses again, the session prints what the glass read at each change from
+  the first press on, which says which it was.
 - **`pnpm verify:orders` is sensitive to a busy machine.** It failed 18 of 24
   once, when it ran at the same moment as a browser session rendering in
   software on every core, and passed 24 of 24 on three runs alone. Its world
@@ -1934,7 +1950,8 @@ rules for the helm and for a small glass.
 ### What the checks found
 
 Each of these was found by a tool, a picture or a second reader, and not by
-my reading my own code. Seven are about the tools.
+my reading my own code. Eight are about the tools. The last row was found
+after the work was pushed, from CI's log.
 
 | Found | By | What was done |
 |---|---|---|
@@ -1961,6 +1978,7 @@ my reading my own code. Seven are about the tools.
 | One capture, `posted`, could not be driven in the last desktop sweep | That sweep | The capture's gunner, not the game. It stopped inside its own aiming tolerance, held the trigger and missed for a minute. It now watches whether its rounds are landing and aims tighter when they are not |
 | On a 900-pixel desktop window a berth's Chart, Settings and Launch were off the bottom of the screen | The final desktop sweep's picture of a berth; then the commit before this work, built and measured: the buttons at 914 to 942 | The list scrolls in its own panel and the buttons stay: 848 to 876 at that size, 716 to 744 at 768 |
 | On a phone the tail of a chat line showed under a short notice, and the berth showed as slivers of words round a counter | The same sweep, at phone size | What stands in a notice's strip waits while it is up; the ground behind a counter is solid on a small glass |
+| "L pressed 2 times" on CI run 71, with the fix for the refused landing in | That run's log; then a run here made to need two presses, which reported three | The session's count, not the game. It looked for the berth's screen and then, as a separate read, at the travel panel. A hull that came alongside between the two had no panel, and L was pressed at the berth and counted. It goes by one look at the page now, and waits for the game to answer a press before it considers another. One press brought her alongside ten times in ten here, five with every processor loaded |
 
 The phone voyage has four new checks for these and one changed, which is
 how it went from 26 to 30. Three of the five (the thumb in the corner,
