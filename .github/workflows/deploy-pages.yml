@@ -14,6 +14,12 @@
 # The server URL and the base path are baked into the client at build time,
 # which is why this is a separate workflow from CI and not an artifact of it.
 # Steps for the owner are in docs/HUMAN_TODO.md, section 4.
+#
+# When it runs. By hand, from the Actions tab (`workflow_dispatch`). The push
+# trigger below names `main`, and this repository has no `main` today: its
+# one branch is its default branch. So nothing is published by a push, which
+# is deliberate while that branch is also where day-to-day work is pushed.
+# If a `main` is created, pushes to it publish on their own.
 
 name: Deploy to Pages
 

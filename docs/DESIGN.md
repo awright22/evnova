@@ -1393,3 +1393,15 @@ throttle, so the server in the single-player build keeps its rate (29.8 steps
 a second in that run): the rehearsal is of a slow page, not a slow machine in
 every respect.
 
+**2026-11-29. Publishing to Pages is started by hand.**
+The repository has one branch, which is its default branch and the one work
+is pushed to; there is no `main`. The deploy workflow's push trigger names
+`main` and is left that way, so a push publishes nothing and the site changes
+only when the owner, or someone the owner has told to, runs the workflow. The
+alternative was to trigger on the working branch, which would have put every
+pushed increment on a public page. If a `main` is created, pushes to it
+publish on their own with no change here. The docs for the single-player
+build first said the work had to be merged to `main` to be published. That
+was assumed from the workflow's trigger and never checked against the
+repository, and it was wrong.
+

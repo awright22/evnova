@@ -1628,8 +1628,8 @@ pnpm --filter @marque/solo run preview    # serve it locally
 pnpm play:solo                            # build it, serve it, and play it: 41 checks
 ```
 
-Publishing is `docs/HUMAN_TODO.md`, section 4.0: turn GitHub Pages on and get
-the branch onto `main`. The deploy workflow publishes it at `solo/`.
+Publishing is `docs/HUMAN_TODO.md`, section 4.0: turn GitHub Pages on and run
+the deploy workflow once by hand. It publishes the build at `solo/`.
 
 ### How it is put together
 
@@ -1752,9 +1752,12 @@ single-player build and looked at.
   readable, and there are no secrets in it.
 - **`?marks=` only applies when a captain is first entered**, and `?speed=`
   applies to the visit it is on, not to the kept world.
-- **The Pages workflow has not run.** It needs the branch on `main` and Pages
-  turned on. Its layout step was run locally for both cases, with and without
-  a server URL.
+- **The Pages workflow has not run.** It needs Pages turned on, and then to
+  be started by hand: this repository's only branch is its default branch and
+  there is no `main` for the workflow's push trigger to fire on. An earlier
+  version of this report said the branch had to be merged to `main` first,
+  which was an assumption nobody had checked. The workflow's layout step was
+  run locally for both cases, with and without a server URL.
 - **On a slow page the helm's first approach can be let go.** With every
   page six times slower, one press of L was not enough in the single-player
   session: the panel went from "too fast to come alongside" to empty, and a

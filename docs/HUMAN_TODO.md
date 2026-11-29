@@ -216,7 +216,7 @@ There are two things to publish, and they do not depend on each other:
 
 | | What it is | Needs | Costs |
 |---|---|---|---|
-| **4.0 The single-player build** | The whole game in one browser tab, for testing. One captain, no other players. | GitHub Pages turned on, and this branch on `main`. | Nothing |
+| **4.0 The single-player build** | The whole game in one browser tab, for testing. One captain, no other players. | GitHub Pages turned on, then the deploy workflow run once by hand. | Nothing |
 | **4a + 4b The real game** | The server your group plays on, and the client pointed at it. | A host for the server (4a), then the Pages variable (4b). | A few dollars a month for the smallest always-on machine plus a 1 GB volume |
 
 The single-player build can go up today. The real game needs the server first,
@@ -227,20 +227,38 @@ because its client is built with the server's URL in it.
 It is published by the same workflow as the client, at `solo/` under the
 site's address, whether or not a server exists yet.
 
+Nothing has to be merged first. This repository has one branch,
+`claude/trusting-planck-jet8il`, and it is the default branch: there is no
+`main`. GitHub lets the default branch deploy to Pages, and the workflow is
+already on it.
+
 1. In the repository on GitHub: **Settings → Pages → Build and deployment →
-   Source**, choose **GitHub Actions**. Do this first: a deploy that runs
-   before Pages is turned on fails, and has to be run again.
+   Source**, choose **GitHub Actions**. It takes effect as soon as it is
+   chosen. Do this first: a deploy that runs before Pages is turned on fails
+   at its "configure-pages" step, and has to be run again.
 
-2. Get this branch onto `main`. The workflow runs from `main`, and GitHub only
-   lets the default branch deploy to Pages unless you change that. Either
-   merge `claude/trusting-planck-jet8il` yourself or tell me to open a pull
-   request: I do not push to `main` or open one unasked.
+2. **Actions → Deploy to Pages** (in the list on the left) **→ Run workflow**
+   (the button on the right). Leave the branch as it is and press the green
+   **Run workflow**. Or tell me to run it: starting a deploy is publishing,
+   so I do not do it unasked.
 
-3. The merge starts the workflow. To start it by hand: **Actions → Deploy to
-   Pages → Run workflow**. The run prints the site's address. The game is at
-   that address plus `solo/`, which for this repository should be
+3. The run has two jobs, Build and Deploy, and takes a few minutes. When
+   Deploy is green its box shows the site's address. The game is at that
+   address plus `solo/`, which for this repository should be
    `https://awright22.github.io/evnova/solo/`. Until section 4b is done, the
    bare address sends you on to `solo/` as well.
+
+If the Deploy job is refused with "not allowed to deploy to github-pages due
+to environment protection rules": **Settings → Environments → github-pages →
+Deployment branches and tags**, and add `claude/trusting-planck-jet8il`. It
+should not happen while that branch is the default one.
+
+**Nothing publishes on its own.** The workflow's push trigger names `main`,
+and there is no `main`, so the site changes only when the workflow is run
+again by hand. That is on purpose for now: every push I make would otherwise
+go straight to a public page. To publish later changes, run it again. After a
+new deploy a browser may show the old page for about ten minutes; a hard
+reload gets the new one.
 
 To try it on your own machine instead, with no GitHub involved:
 
@@ -370,8 +388,9 @@ Your server URL for the next part is `wss://YOUR-APP-NAME.fly.dev` — note
    build (section 4.0). With it, the client for the real game is published at
    the site's address and the single-player build stays at `solo/`.
 
-3. Push to `main`, or run **Actions → Deploy to Pages → Run workflow**. The
-   run prints the published URL.
+3. Run **Actions → Deploy to Pages → Run workflow**. The run prints the
+   published URL. (A push to `main` would start it too, if this repository
+   had a `main`. See section 4.0.)
 
 If you serve the client from your own domain or a user page rather than a
 project page, also set a `MARQUE_BASE` variable to the path it is served from
@@ -447,12 +466,17 @@ Not blocking: I have picked a defensible default and logged it in
   whether carriage at the new rates is worth taking against trading
   (`perUnit` in `commissions.json`); whether 60 damage is the right size for
   an accident (`tuning.law.strayDamage`).
-- **Where the server runs, and when this branch goes to `main`.** Everything
-  in this pass is on `claude/trusting-planck-jet8il`. The Pages deploy runs
-  from `main`, and the server needs a host that stays up (section 4a is
-  written for Fly.io; a home machine behind a tunnel works too). Say which,
-  and whether you want a pull request or a merge. The single-player build
-  (section 4.0) needs only the merge.
+- **Where the server runs.** It needs a host that stays up (section 4a is
+  written for Fly.io; a home machine behind a tunnel works too). Say which.
+- **Whether this repository should have a `main`.** It has one branch,
+  `claude/trusting-planck-jet8il`, which is also its default branch. Earlier
+  versions of this file said the work had to be merged to `main` before
+  anything could be published; that was wrong, and there is nothing to merge
+  into. It works as it is. A `main` would buy two things: a branch you can
+  protect, and deploys that start on their own when something lands on it. To
+  have one, create `main` from this branch on GitHub and make it the default
+  (**Settings → General → Default branch**), then tell me, and I will work by
+  pull request from then on.
 - **A device the server does not recognise now lands on the Register.** It
   used to land on a "Refused" screen with nothing to press. This is in the
   real game as well as the single-player build. The stored account is not
